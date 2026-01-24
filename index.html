@@ -39,7 +39,7 @@ button {
     font-weight: bold;
 }
 #scanner {
-    height: 45vh;
+    height: 50vh;
 }
 #status {
     font-size: 30px;
@@ -80,23 +80,123 @@ button {
 
 <div id="controls">
     <input type="file" id="fileInput" accept=".txt">
-    <input type="number" id="manualInput" placeholder="Digite NR ou NF e pressione ENTER">
     <button onclick="resetar()">🔄 Resetar Conferência</button>
 </div>
 
 <div id="scanner"></div>
 
-<div id="status">📷 Aguardando leitura...</div>
+<div id="status">📷 Importe o arquivo TXT</div>
 <div id="info"></div>
 <div id="counter">Encontrados: 0</div>
 <div id="list"></div>
 
 <script>
-let dados = [];
+let dados = {};
 let encontrados = new Set();
 let total = 0;
+let quaggaAtivo = false;
 
 function beep() {
-    const ctx = new AudioContext();
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
     const o = ctx.createOscillator();
     const g = ctx.createGain();
+    o.type = "square";
+    o.frequency.value = 1000;
+    g.gain.value = 0.2;
+    o.connect(g);
+    g.connect(ctx.destination);
+    o.start();
+    setTimeout(() => o.stop(), 150);
+}
+
+document.getElementById("fileInput").addEventListener("change", e => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+        dados = {};
+        encontrados.clear();
+        total = 0;
+        document.getElementById("list").innerHTML = "";
+
+        const linhas = reader.result.split(/\r?\n/);
+        linhas.slice(1).forEach(l => {
+            const p = l.trim().split(/\s+/);
+            if (p.length >= 3) {
+                dados[p[0]] = { volume: p[1], nf: p[2] };
+            }
+        });
+
+        iniciarCamera();
+    };
+    reader.readAsText(file);
+});
+
+function iniciarCamera() {
+    if (quaggaAtivo) return;
+    quaggaAtivo = true;
+
+    Quagga.init({
+        inputStream: {
+            type: "LiveStream",
+            target: document.querySelector("#scanner"),
+            constraints: { facingMode: "environment" }
+        },
+        decoder: {
+            readers: ["code_128_reader", "ean_reader", "ean_8_reader"]
+        },
+        locate: true
+    }, err => {
+        if (err) {
+            alert("Erro ao acessar a câmera");
+            return;
+        }
+        Quagga.start();
+        document.getElementById("status").textContent = "📷 Escaneando...";
+    });
+
+    Quagga.onDetected(res => processarCodigo(res.codeResult.code));
+}
+
+function processarCodigo(code) {
+    if (encontrados.has(code)) return;
+
+    if (dados[code]) {
+        encontrados.add(code);
+        total++;
+        beep();
+
+        document.getElementById("status").textContent = "✅ VOLUME ENCONTRADO";
+        document.getElementById("status").className = "found";
+        document.getElementById("info").innerHTML =
+            `NR: <b>${code}</b><br>
+             Volume: <b>${dados[code].volume}</b><br>
+             NF: <b>${dados[code].nf}</b>`;
+
+        const d = document.createElement("div");
+        d.className = "item";
+        d.textContent = `${code} | ${dados[code].volume} | NF ${dados[code].nf}`;
+        document.getElementById("list").prepend(d);
+    } else {
+        document.getElementById("status").textContent = "❌ NÃO CONSTA NO ARQUIVO";
+        document.getElementById("status").className = "not-found";
+        document.getElementById("info").textContent = `Código: ${code}`;
+    }
+
+    document.getElementById("counter").textContent = `Encontrados: ${total}`;
+}
+
+function resetar() {
+    encontrados.clear();
+    total = 0;
+    document.getElementById("list").innerHTML = "";
+    document.getElementById("status").textContent = "📷 Escaneando...";
+    document.getElementById("status").className = "";
+    document.getElementById("info").textContent = "";
+    document.getElementById("counter").textContent = "Encontrados: 0";
+}
+</script>
+
+</body>
+</html>
