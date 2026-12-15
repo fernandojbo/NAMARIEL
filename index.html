@@ -16,12 +16,12 @@
     <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-900 border border-slate-800 rounded-2xl p-5">
       <div>
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-2">
-          <span>Área de Mira OCR + Negrito</span>
+          <span>Mira Verde Fixa OCR</span>
           <span>•</span>
           <span>9 Ruas de Devolução</span>
         </div>
         <h1 class="text-2xl font-bold text-white">Endereçamento de Devolução — NF via OCR</h1>
-        <p class="text-sm text-slate-400">Posicione ou clique sobre o número da NF na foto para ler apenas o que está dentro da área demarcada, enderece nas Ruas 01 a 09 e envie ao Google Sheets.</p>
+        <p class="text-sm text-slate-400">Alinhe o número da NF dentro da mira verde fixa, leia apenas o interior da área, enderece nas Ruas 01 a 09 e envie ao Google Sheets.</p>
       </div>
 
       <div class="flex flex-wrap gap-2">
@@ -86,31 +86,21 @@
           </label>
         </div>
 
-        <!-- Controles da Área de Leitura -->
-        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2.5">
-          <div class="flex items-center justify-between gap-2 flex-wrap">
-            <span class="text-xs font-semibold text-sky-300">Área de Leitura (somente o que está dentro)</span>
-            <div class="flex items-center gap-1.5">
-              <button id="btnAreaSmaller" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700">
-                - Área
-              </button>
-              <button id="btnAreaLarger" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700">
-                + Área
-              </button>
-              <button id="btnReadMarkedArea" type="button" class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition">
-                Ler Área Marcada
-              </button>
-            </div>
+        <!-- Barra da Mira Verde Fixa -->
+        <div class="bg-slate-950/90 border border-emerald-500/30 rounded-xl p-3 flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <span class="text-xs font-semibold text-emerald-300 block">Mira Verde Fixa (Centro)</span>
+            <span class="text-[11px] text-slate-400">Deixe o número da NF dentro da área verde e clique em ler.</span>
           </div>
-          <p class="text-[11px] text-slate-400">
-            Arraste a caixa azul na imagem para posicionar sobre o número ou clique direto onde quer ler.
-          </p>
+          <button id="btnReadMarkedArea" type="button" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">
+            Ler Mira Verde
+          </button>
         </div>
 
         <div class="relative bg-slate-950 border border-slate-800 rounded-xl overflow-hidden min-h-[240px] flex items-center justify-center select-none">
-          <canvas id="previewCanvas" class="max-w-full max-h-[360px] hidden cursor-grab active:cursor-grabbing touch-none"></canvas>
+          <canvas id="previewCanvas" class="max-w-full max-h-[360px] hidden cursor-pointer touch-none"></canvas>
           <div id="emptyPreview" class="text-center p-6 text-slate-500 text-sm">
-            Tire uma foto ou envie uma etiqueta. Depois, <strong class="text-slate-300">posicione a caixa azul sobre o número da NF</strong> e clique em <strong>Ler Área Marcada</strong> (ou toque direto no número).
+            Tire uma foto ou envie uma etiqueta. O número da NF ficará alinhado na <strong class="text-emerald-300">mira verde fixa</strong> no centro da imagem.
           </div>
         </div>
 
@@ -228,11 +218,8 @@
     let lastOcrWords = [];
     let isReadingArea = false;
 
-    // Área normalizada (0.0 a 1.0) sobre a imagem rotacionada
-    let roiBox = { cx: 0.5, cy: 0.5, w: 0.34, h: 0.16 };
-    let isDraggingRoi = false;
-    let dragStartPointer = { x: 0, y: 0 };
-    let pointerMovedDuringDrag = false;
+    // Mira verde fixa centralizada (0.0 a 1.0)
+    const FIXED_GREEN_AIM = Object.freeze({ cx: 0.5, cy: 0.5, w: 0.36, h: 0.16 });
     let lastHighlightRect = null;
 
     const el = (id) => document.getElementById(id);
@@ -309,14 +296,14 @@
       return outCanvas;
     }
 
-    function getPixelCropFromRoi() {
+    function getPixelCropFromFixedAim() {
       if (!lastRotatedCanvas) return null;
       const cw = lastRotatedCanvas.width;
       const ch = lastRotatedCanvas.height;
-      const boxW = Math.max(40, Math.min(cw, Math.round(cw * roiBox.w)));
-      const boxH = Math.max(24, Math.min(ch, Math.round(ch * roiBox.h)));
-      const x0 = Math.max(0, Math.min(cw - boxW, Math.round(roiBox.cx * cw - boxW / 2)));
-      const y0 = Math.max(0, Math.min(ch - boxH, Math.round(roiBox.cy * ch - boxH / 2)));
+      const boxW = Math.max(40, Math.min(cw, Math.round(cw * FIXED_GREEN_AIM.w)));
+      const boxH = Math.max(24, Math.min(ch, Math.round(ch * FIXED_GREEN_AIM.h)));
+      const x0 = Math.max(0, Math.min(cw - boxW, Math.round(FIXED_GREEN_AIM.cx * cw - boxW / 2)));
+      const y0 = Math.max(0, Math.min(ch - boxH, Math.round(FIXED_GREEN_AIM.cy * ch - boxH / 2)));
       return { x0, y0, w: boxW, h: boxH, x1: x0 + boxW, y1: y0 + boxH };
     }
 
@@ -359,33 +346,41 @@
       preview.height = Math.round(sourceCanvas.height * scale);
       ctx.drawImage(sourceCanvas, 0, 0, preview.width, preview.height);
 
-      // Desenha área de leitura (ROI) escurecendo fora e destacando a moldura interna
-      const roiW = Math.max(24, preview.width * roiBox.w);
-      const roiH = Math.max(16, preview.height * roiBox.h);
-      const roiX = Math.max(0, Math.min(preview.width - roiW, roiBox.cx * preview.width - roiW / 2));
-      const roiY = Math.max(0, Math.min(preview.height - roiH, roiBox.cy * preview.height - roiH / 2));
+      // Mira verde fixa centralizada
+      const aimW = Math.max(32, preview.width * FIXED_GREEN_AIM.w);
+      const aimH = Math.max(20, preview.height * FIXED_GREEN_AIM.h);
+      const aimX = Math.round(preview.width * FIXED_GREEN_AIM.cx - aimW / 2);
+      const aimY = Math.round(preview.height * FIXED_GREEN_AIM.cy - aimH / 2);
 
       ctx.save();
-      ctx.fillStyle = "rgba(2, 6, 23, 0.45)";
-      ctx.fillRect(0, 0, preview.width, roiY);
-      ctx.fillRect(0, roiY + roiH, preview.width, Math.max(0, preview.height - (roiY + roiH)));
-      ctx.fillRect(0, roiY, roiX, roiH);
-      ctx.fillRect(roiX + roiW, roiY, Math.max(0, preview.width - (roiX + roiW)), roiH);
+      ctx.fillStyle = "rgba(2, 6, 23, 0.42)";
+      ctx.fillRect(0, 0, preview.width, aimY);
+      ctx.fillRect(0, aimY + aimH, preview.width, Math.max(0, preview.height - (aimY + aimH)));
+      ctx.fillRect(0, aimY, aimX, aimH);
+      ctx.fillRect(aimX + aimW, aimY, Math.max(0, preview.width - (aimX + aimW)), aimH);
 
-      ctx.strokeStyle = "#38bdf8";
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([6, 4]);
-      ctx.strokeRect(roiX, roiY, roiW, roiH);
-      ctx.setLineDash([]);
+      ctx.strokeStyle = "#10b981";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(aimX, aimY, aimW, aimH);
 
-      ctx.fillStyle = "#38bdf8";
+      // Cantos reforçados da mira verde
+      const corner = 10;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(aimX, aimY + corner); ctx.lineTo(aimX, aimY); ctx.lineTo(aimX + corner, aimY);
+      ctx.moveTo(aimX + aimW - corner, aimY); ctx.lineTo(aimX + aimW, aimY); ctx.lineTo(aimX + aimW, aimY + corner);
+      ctx.moveTo(aimX, aimY + aimH - corner); ctx.lineTo(aimX, aimY + aimH); ctx.lineTo(aimX + corner, aimY + aimH);
+      ctx.moveTo(aimX + aimW - corner, aimY + aimH); ctx.lineTo(aimX + aimW, aimY + aimH); ctx.lineTo(aimX + aimW, aimY + aimH - corner);
+      ctx.stroke();
+
+      ctx.fillStyle = "#34d399";
       ctx.font = "bold 11px system-ui, sans-serif";
-      ctx.fillText("ÁREA DE LEITURA", roiX + 4, Math.max(12, roiY - 5));
+      ctx.fillText("MIRA NF", aimX + 4, Math.max(12, aimY - 6));
       ctx.restore();
 
       if (highlightRect) {
-        ctx.strokeStyle = "#10b981";
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 2;
         ctx.strokeRect(
           highlightRect.x0 * scale,
           highlightRect.y0 * scale,
@@ -406,7 +401,6 @@
       cCtx.imageSmoothingEnabled = true;
       cCtx.drawImage(lastRotatedCanvas, crop.x0, crop.y0, crop.w, crop.h, 0, 0, cropCanvas.width, cropCanvas.height);
 
-      // Alto contraste leve para destacar dígitos em negrito dentro da área
       const imgData = cCtx.getImageData(0, 0, cropCanvas.width, cropCanvas.height);
       const d = imgData.data;
       for (let i = 0; i < d.length; i += 4) {
@@ -418,13 +412,13 @@
       return cropCanvas;
     }
 
-    async function readOnlyInsideRoi() {
+    async function readOnlyInsideFixedGreenAim() {
       if (!lastRotatedCanvas || isReadingArea) return;
-      const crop = getPixelCropFromRoi();
+      const crop = getPixelCropFromFixedAim();
       if (!crop) return;
 
       isReadingArea = true;
-      el("ocrStatus").textContent = "Lendo somente o que está dentro da área marcada...";
+      el("ocrStatus").textContent = "Lendo somente o número dentro da mira verde...";
 
       try {
         const cropCanvas = buildEnhancedCropCanvas(crop);
@@ -443,13 +437,13 @@
         if (chosen) {
           el("nfInput").value = chosen;
           el("nfInput").focus();
-          el("ocrStatus").textContent = `NF lida na área: ${chosen}`;
+          el("ocrStatus").textContent = `NF capturada na mira verde: ${chosen}`;
         } else {
           el("nfInput").focus();
-          el("ocrStatus").textContent = "Nenhum número nítido dentro da área. Ajuste a caixa azul ou digite a NF.";
+          el("ocrStatus").textContent = "Nenhum número nítido dentro da mira verde. Ajuste a etiqueta/rotação ou digite a NF.";
         }
       } catch (err) {
-        el("ocrStatus").textContent = "Erro ao ler área: " + err.message;
+        el("ocrStatus").textContent = "Erro ao ler mira verde: " + err.message;
       } finally {
         isReadingArea = false;
       }
@@ -460,7 +454,7 @@
       lastRotatedCanvas = buildRotatedCanvas(lastImageSource, currentRotationDeg, 1200);
       lastHighlightRect = null;
       drawPreviewFromCanvas(lastRotatedCanvas, null);
-      el("ocrStatus").textContent = `Imagem ajustada (${currentRotationDeg}°). Posicione a caixa azul sobre a NF ou toque nela.`;
+      el("ocrStatus").textContent = `Imagem ajustada (${currentRotationDeg}°). Alinhe a NF na mira verde e clique em 'Ler Mira Verde'.`;
 
       try {
         const worker = await Tesseract.createWorker("por");
@@ -499,20 +493,17 @@
 
         if (lastOcrWords.length > 0) {
           const best = lastOcrWords[0];
-          // Centraliza a área de leitura no melhor candidato detectado
-          roiBox.cx = Math.max(roiBox.w / 2, Math.min(1 - roiBox.w / 2, ((best.bbox.x0 + best.bbox.x1) / 2) / lastRotatedCanvas.width));
-          roiBox.cy = Math.max(roiBox.h / 2, Math.min(1 - roiBox.h / 2, ((best.bbox.y0 + best.bbox.y1) / 2) / lastRotatedCanvas.height));
           lastHighlightRect = best.bbox;
           el("nfInput").value = best.digits;
           drawPreviewFromCanvas(lastRotatedCanvas, lastHighlightRect);
-          el("ocrStatus").textContent = `NF detectada: ${best.digits} — arraste a caixa azul ou clique em 'Ler Área Marcada'.`;
+          el("ocrStatus").textContent = `NF detectada: ${best.digits} — ou posicione na mira verde e clique em 'Ler Mira Verde'.`;
         } else {
           drawPreviewFromCanvas(lastRotatedCanvas, null);
-          el("ocrStatus").textContent = "Arraste a caixa azul sobre o número da NF e clique em 'Ler Área Marcada'.";
+          el("ocrStatus").textContent = "Alinhe a NF na mira verde fixa e clique em 'Ler Mira Verde'.";
         }
       } catch (err) {
         drawPreviewFromCanvas(lastRotatedCanvas, null);
-        el("ocrStatus").textContent = "Arraste a caixa azul sobre o número da NF e clique em 'Ler Área Marcada'.";
+        el("ocrStatus").textContent = "Alinhe a NF na mira verde fixa e clique em 'Ler Mira Verde'.";
       }
     }
 
@@ -521,7 +512,6 @@
       img.onload = () => {
         lastImageSource = img;
         currentRotationDeg = -90;
-        roiBox = { cx: 0.5, cy: 0.5, w: 0.34, h: 0.16 };
         processCurrentImage();
       };
       img.src = URL.createObjectURL(file);
@@ -530,7 +520,7 @@
     function renderCandidates(list) {
       const container = el("candidatesList");
       if (!list.length) {
-        container.innerHTML = '<span class="text-xs text-slate-500">Use a área azul na imagem para ler a NF</span>';
+        container.innerHTML = '<span class="text-xs text-slate-500">Use a mira verde fixa para ler a NF</span>';
         return;
       }
       container.innerHTML = "";
@@ -726,66 +716,12 @@
       updateSyncStatus();
     }
 
-    // Arrastar ou tocar na imagem para mover a área de leitura
-    const previewEl = el("previewCanvas");
-    previewEl.addEventListener("pointerdown", (e) => {
-      if (!lastRotatedCanvas) return;
-      isDraggingRoi = true;
-      pointerMovedDuringDrag = false;
-      dragStartPointer = { x: e.clientX, y: e.clientY };
-      previewEl.setPointerCapture(e.pointerId);
-    });
-
-    previewEl.addEventListener("pointermove", (e) => {
-      if (!isDraggingRoi || !lastRotatedCanvas) return;
-      const dx = Math.abs(e.clientX - dragStartPointer.x);
-      const dy = Math.abs(e.clientY - dragStartPointer.y);
-      if (dx > 5 || dy > 5) pointerMovedDuringDrag = true;
-
-      const rect = previewEl.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-      const relY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-      roiBox.cx = Math.max(roiBox.w / 2, Math.min(1 - roiBox.w / 2, relX));
-      roiBox.cy = Math.max(roiBox.h / 2, Math.min(1 - roiBox.h / 2, relY));
-      drawPreviewFromCanvas(lastRotatedCanvas, lastHighlightRect);
-    });
-
-    previewEl.addEventListener("pointerup", (e) => {
-      if (!isDraggingRoi) return;
-      isDraggingRoi = false;
-      if (previewEl.hasPointerCapture(e.pointerId)) {
-        previewEl.releasePointerCapture(e.pointerId);
-      }
-      if (!pointerMovedDuringDrag && lastRotatedCanvas) {
-        const rect = previewEl.getBoundingClientRect();
-        const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-        const relY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-        roiBox.cx = Math.max(roiBox.w / 2, Math.min(1 - roiBox.w / 2, relX));
-        roiBox.cy = Math.max(roiBox.h / 2, Math.min(1 - roiBox.h / 2, relY));
-        drawPreviewFromCanvas(lastRotatedCanvas, lastHighlightRect);
-        readOnlyInsideRoi();
-      }
+    el("previewCanvas").addEventListener("click", () => {
+      if (lastRotatedCanvas) readOnlyInsideFixedGreenAim();
     });
 
     el("btnReadMarkedArea").addEventListener("click", () => {
-      readOnlyInsideRoi();
-    });
-
-    el("btnAreaSmaller").addEventListener("click", () => {
-      roiBox.w = Math.max(0.14, +(roiBox.w - 0.05).toFixed(2));
-      roiBox.h = Math.max(0.08, +(roiBox.h - 0.03).toFixed(2));
-      roiBox.cx = Math.max(roiBox.w / 2, Math.min(1 - roiBox.w / 2, roiBox.cx));
-      roiBox.cy = Math.max(roiBox.h / 2, Math.min(1 - roiBox.h / 2, roiBox.cy));
-      drawPreviewFromCanvas(lastRotatedCanvas, lastHighlightRect);
-    });
-
-    el("btnAreaLarger").addEventListener("click", () => {
-      roiBox.w = Math.min(0.85, +(roiBox.w + 0.05).toFixed(2));
-      roiBox.h = Math.min(0.45, +(roiBox.h + 0.03).toFixed(2));
-      roiBox.cx = Math.max(roiBox.w / 2, Math.min(1 - roiBox.w / 2, roiBox.cx));
-      roiBox.cy = Math.max(roiBox.h / 2, Math.min(1 - roiBox.h / 2, roiBox.cy));
-      drawPreviewFromCanvas(lastRotatedCanvas, lastHighlightRect);
+      readOnlyInsideFixedGreenAim();
     });
 
     el("btnSaveAddress").addEventListener("click", async () => {
