@@ -16,12 +16,12 @@
     <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-900 border border-slate-800 rounded-2xl p-5">
       <div>
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-2">
-          <span>OCR Negrito + Auto-Rotação</span>
+          <span>Toque na Foto + OCR Negrito</span>
           <span>•</span>
           <span>9 Ruas de Devolução</span>
         </div>
         <h1 class="text-2xl font-bold text-white">Endereçamento de Devolução — NF via OCR</h1>
-        <p class="text-sm text-slate-400">Gira etiquetas verticais automaticamente, destaca o número da NF em negrito, endereça nas Ruas 01 a 09 e envia para o Google Sheets.</p>
+        <p class="text-sm text-slate-400">Toque direto no número da NF na imagem ou use a leitura automática, enderece nas Ruas 01 a 09 e sincronize com o Google Sheets.</p>
       </div>
 
       <div class="flex flex-wrap gap-2">
@@ -83,9 +83,9 @@
         </div>
 
         <div class="relative bg-slate-950 border border-slate-800 rounded-xl overflow-hidden min-h-[220px] flex items-center justify-center">
-          <canvas id="previewCanvas" class="max-w-full max-h-[320px] hidden"></canvas>
+          <canvas id="previewCanvas" class="max-w-full max-h-[340px] hidden cursor-crosshair touch-none"></canvas>
           <div id="emptyPreview" class="text-center p-6 text-slate-500 text-sm">
-            Tire uma foto ou selecione uma etiqueta para detectar o número da NF em negrito.
+            Tire uma foto ou envie uma etiqueta. Depois, <strong class="text-slate-300">toque direto em cima do número da NF</strong> na imagem para preencher o campo.
           </div>
         </div>
 
@@ -197,9 +197,11 @@
     let sheetsUrl = localStorage.getItem(STORAGE_KEYS.SHEETS_URL) || "";
     let selectedStreet = streets[0];
     let boldFilterActive = true;
-    let currentRotationDeg = -90; // Etiqueta vertical com base embaixo gira -90° para ficar horizontal
+    let currentRotationDeg = -90;
     let lastImageSource = null;
+    let lastRotatedCanvas = null;
     let lastOcrWords = [];
+    let isReadingCrop = false;
 
     const el = (id) => document.getElementById(id);
 
@@ -235,7 +237,7 @@
       }
     }
 
-    function buildRotatedCanvas(img, angleDeg, maxWidth = 1100) {
+    function buildRotatedCanvas(img, angleDeg, maxWidth = 1200) {
       const norm = ((angleDeg % 360) + 360) % 360;
       const swap = norm === 90 || norm === 270;
       const srcW = swap ? img.height : img.width;
@@ -258,11 +260,13 @@
     }
 
     function isNoiseNumber(digits, rawToken, fullText) {
-      if (!digits || digits.length < 5 || digits.length > 8) return true;
+      if (!digits || digits.length < 4 || digits.length > 9) return true;
       if (/^\d{5}-\d{3}$/.test(rawToken)) return true;
       if (/\d{1,2}\/\d{1,2}/.test(rawToken)) return true;
       if (/\d{1,2}:\d{2}/.test(rawToken)) return true;
-      if (/\b(PED|PEDIDO)\b\s*[:\-]?\s*$/i.test(fullText.slice(0, Math.max(0, fullText.indexOf(rawToken))))) return true;
+      const idx = fullText.indexOf(rawToken || "");
+      const before = idx > 0 ? fullText.slice(Math.max(0, idx - 12), idx) : "";
+      if (/\b(PED|PEDIDO)\b/i.test(before)) return true;
       return false;
     }
 
@@ -284,7 +288,7 @@
       return density * 100 + heightScore * 16;
     }
 
-    function drawPreviewFromCanvas(sourceCanvas, targetWord) {
+    function drawPreviewFromCanvas(sourceCanvas, highlightRect, isTapMarker = false) {
       const preview = el("previewCanvas");
       const ctx = preview.getContext("2d");
       const maxW = 540;
@@ -293,28 +297,90 @@
       preview.height = Math.round(sourceCanvas.height * scale);
       ctx.drawImage(sourceCanvas, 0, 0, preview.width, preview.height);
 
-      if (targetWord && targetWord.bbox) {
-        const b = targetWord.bbox;
-        ctx.strokeStyle = "#10b981";
+      if (highlightRect) {
+        const x = highlightRect.x0 * scale;
+        const y = highlightRect.y0 * scale;
+        const w = (highlightRect.x1 - highlightRect.x0) * scale;
+        const h = (highlightRect.y1 - highlightRect.y0) * scale;
+        ctx.strokeStyle = isTapMarker ? "#38bdf8" : "#10b981";
         ctx.lineWidth = 3;
-        ctx.strokeRect(b.x0 * scale, b.y0 * scale, (b.x1 - b.x0) * scale, (b.y1 - b.y0) * scale);
+        ctx.strokeRect(x, y, w, h);
       }
       preview.classList.remove("hidden");
       el("emptyPreview").classList.add("hidden");
     }
 
-    async function processCurrentImage() {
-      if (!lastImageSource) return;
-      const rotated = buildRotatedCanvas(lastImageSource, currentRotationDeg, 1100);
-      drawPreviewFromCanvas(rotated, null);
-      el("ocrStatus").textContent = `Lendo etiqueta (${currentRotationDeg}°) e buscando NF em negrito...`;
+    async function readCroppedRegionAt(clientX, clientY) {
+      if (!lastRotatedCanvas || isReadingCrop) return;
+      const preview = el("previewCanvas");
+      const rect = preview.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+
+      const relX = (clientX - rect.left) / rect.width;
+      const relY = (clientY - rect.top) / rect.height;
+      if (relX < 0 || relX > 1 || relY < 0 || relY > 1) return;
+
+      const cx = relX * lastRotatedCanvas.width;
+      const cy = relY * lastRotatedCanvas.height;
+
+      const cropW = Math.min(lastRotatedCanvas.width, Math.round(lastRotatedCanvas.width * 0.34));
+      const cropH = Math.min(lastRotatedCanvas.height, Math.round(lastRotatedCanvas.height * 0.16));
+      const x0 = Math.max(0, Math.round(cx - cropW / 2));
+      const y0 = Math.max(0, Math.round(cy - cropH / 2));
+      const actualW = Math.min(lastRotatedCanvas.width - x0, cropW);
+      const actualH = Math.min(lastRotatedCanvas.height - y0, cropH);
+
+      const cropCanvas = document.createElement("canvas");
+      cropCanvas.width = actualW * 2;
+      cropCanvas.height = actualH * 2;
+      const cCtx = cropCanvas.getContext("2d");
+      cCtx.imageSmoothingEnabled = true;
+      cCtx.drawImage(lastRotatedCanvas, x0, y0, actualW, actualH, 0, 0, cropCanvas.width, cropCanvas.height);
+
+      drawPreviewFromCanvas(lastRotatedCanvas, { x0, y0, x1: x0 + actualW, y1: y0 + actualH }, true);
+      isReadingCrop = true;
+      el("ocrStatus").textContent = "Lendo número no ponto tocado...";
 
       try {
         const worker = await Tesseract.createWorker("por");
-        const { data } = await worker.recognize(rotated);
+        await worker.setParameters({ tessedit_char_whitelist: "0123456789" });
+        const { data } = await worker.recognize(cropCanvas);
         await worker.terminate();
 
-        const rCtx = rotated.getContext("2d");
+        const rawText = (data.text || "").trim();
+        const tokens = rawText
+          .split(/\s+/)
+          .map((t) => t.replace(/\D/g, ""))
+          .filter((d) => d.length >= 4 && d.length <= 9);
+
+        const chosen = tokens.sort((a, b) => b.length - a.length)[0] || rawText.replace(/\D/g, "");
+        if (chosen) {
+          el("nfInput").value = chosen;
+          el("nfInput").focus();
+          el("ocrStatus").textContent = `NF capturada no toque: ${chosen} (toque em outro ponto se quiser ajustar)`;
+        } else {
+          el("nfInput").focus();
+          el("ocrStatus").textContent = "Não saiu dígito nítido nesse toque. Tente tocar mais centralizado ou digite no campo NF.";
+        }
+      } catch (err) {
+        el("ocrStatus").textContent = "Erro ao ler ponto tocado: " + err.message;
+      } finally {
+        isReadingCrop = false;
+      }
+    }
+
+    async function processCurrentImage() {
+      if (!lastImageSource) return;
+      lastRotatedCanvas = buildRotatedCanvas(lastImageSource, currentRotationDeg, 1200);
+      drawPreviewFromCanvas(lastRotatedCanvas, null);
+      el("ocrStatus").textContent = `Lendo etiqueta (${currentRotationDeg}°) ou toque direto no número da NF...`;
+
+      try {
+        const worker = await Tesseract.createWorker("por");
+        const { data } = await worker.recognize(lastRotatedCanvas);
+        await worker.terminate();
+
+        const rCtx = lastRotatedCanvas.getContext("2d");
         const fullText = data.text || "";
 
         const words = (data.words || [])
@@ -347,13 +413,13 @@
         if (lastOcrWords.length > 0) {
           const best = lastOcrWords[0];
           el("nfInput").value = best.digits;
-          drawPreviewFromCanvas(rotated, best);
-          el("ocrStatus").textContent = `NF detectada em negrito: ${best.digits}`;
+          drawPreviewFromCanvas(lastRotatedCanvas, best, false);
+          el("ocrStatus").textContent = `NF detectada: ${best.digits} — ou toque direto em qualquer número na imagem.`;
         } else {
-          el("ocrStatus").textContent = "NF não identificada automaticamente. Use 'Girar 90°', toque em um número ou digite.";
+          el("ocrStatus").textContent = "Toque direto em cima do número da NF na foto para ler ou digite no campo.";
         }
       } catch (err) {
-        el("ocrStatus").textContent = "Erro no OCR: " + err.message;
+        el("ocrStatus").textContent = "Erro no OCR automático. Toque direto no número da NF na foto: " + err.message;
       }
     }
 
@@ -370,7 +436,7 @@
     function renderCandidates(list) {
       const container = el("candidatesList");
       if (!list.length) {
-        container.innerHTML = '<span class="text-xs text-slate-500">Nenhum candidato encontrado</span>';
+        container.innerHTML = '<span class="text-xs text-slate-500">Toque direto no número da NF na imagem</span>';
         return;
       }
       container.innerHTML = "";
@@ -381,9 +447,8 @@
         btn.textContent = item.digits;
         btn.addEventListener("click", () => {
           el("nfInput").value = item.digits;
-          if (lastImageSource) {
-            const rotated = buildRotatedCanvas(lastImageSource, currentRotationDeg, 1100);
-            drawPreviewFromCanvas(rotated, item);
+          if (lastRotatedCanvas) {
+            drawPreviewFromCanvas(lastRotatedCanvas, item.bbox, false);
           }
         });
         container.appendChild(btn);
@@ -565,6 +630,10 @@
       renderHistory();
       updateSyncStatus();
     }
+
+    el("previewCanvas").addEventListener("click", (e) => {
+      readCroppedRegionAt(e.clientX, e.clientY);
+    });
 
     el("btnSaveAddress").addEventListener("click", async () => {
       const nf = el("nfInput").value.trim();
