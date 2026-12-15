@@ -16,12 +16,12 @@
     <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-900 border border-slate-800 rounded-2xl p-5">
       <div>
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-2">
-          <span>OCR Negrito Ativo</span>
+          <span>OCR Negrito + Auto-Rotação</span>
           <span>•</span>
           <span>9 Ruas de Devolução</span>
         </div>
         <h1 class="text-2xl font-bold text-white">Endereçamento de Devolução — NF via OCR</h1>
-        <p class="text-sm text-slate-400">Captura via câmera nativa ou galeria, leitura prioritária de NF em negrito nas Ruas 01 a 09 e integração direta com Google Sheets.</p>
+        <p class="text-sm text-slate-400">Gira etiquetas verticais automaticamente, destaca o número da NF em negrito, endereça nas Ruas 01 a 09 e envia para o Google Sheets.</p>
       </div>
 
       <div class="flex flex-wrap gap-2">
@@ -59,11 +59,16 @@
     <div class="grid lg:grid-cols-12 gap-6">
       <!-- Captura & OCR -->
       <section class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
           <h2 class="text-lg font-bold text-white">1. Leitura da Etiqueta (OCR)</h2>
-          <button id="btnToggleBoldFilter" type="button" class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-            Filtro Negrito: ATIVO
-          </button>
+          <div class="flex items-center gap-1.5">
+            <button id="btnRotate90" type="button" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
+              Girar 90°
+            </button>
+            <button id="btnToggleBoldFilter" type="button" class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+              Filtro Negrito: ATIVO
+            </button>
+          </div>
         </div>
 
         <div class="grid grid-cols-2 gap-2.5">
@@ -101,7 +106,7 @@
         <div class="grid sm:grid-cols-2 gap-4">
           <div>
             <label for="nfInput" class="block text-xs font-semibold text-slate-300 mb-1">Número da NF / NR *</label>
-            <input id="nfInput" type="text" inputmode="numeric" placeholder="Ex.: 000482910" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-lg font-bold text-emerald-300 focus:outline-none focus:border-emerald-500" />
+            <input id="nfInput" type="text" inputmode="numeric" placeholder="Ex.: 860664" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-lg font-bold text-emerald-300 focus:outline-none focus:border-emerald-500" />
           </div>
 
           <div>
@@ -192,6 +197,7 @@
     let sheetsUrl = localStorage.getItem(STORAGE_KEYS.SHEETS_URL) || "";
     let selectedStreet = streets[0];
     let boldFilterActive = true;
+    let currentRotationDeg = -90; // Etiqueta vertical com base embaixo gira -90° para ficar horizontal
     let lastImageSource = null;
     let lastOcrWords = [];
 
@@ -229,14 +235,34 @@
       }
     }
 
-    function isNoiseNumber(text, rawToken) {
-      const clean = text.replace(/\D/g, "");
-      if (!clean || clean.length < 3) return true;
-      if (clean.length > 11) return true;
-      if (/^\d{5}-\d{3}$/.test(rawToken) || (clean.length === 8 && /\d{5}[-\s]?\d{3}/.test(rawToken))) return true;
+    function buildRotatedCanvas(img, angleDeg, maxWidth = 1100) {
+      const norm = ((angleDeg % 360) + 360) % 360;
+      const swap = norm === 90 || norm === 270;
+      const srcW = swap ? img.height : img.width;
+      const srcH = swap ? img.width : img.height;
+      const scale = Math.min(1, maxWidth / srcW);
+
+      const outCanvas = document.createElement("canvas");
+      outCanvas.width = Math.round(srcW * scale);
+      outCanvas.height = Math.round(srcH * scale);
+      const ctx = outCanvas.getContext("2d");
+
+      ctx.save();
+      ctx.translate(outCanvas.width / 2, outCanvas.height / 2);
+      ctx.rotate((norm * Math.PI) / 180);
+      const drawW = img.width * scale;
+      const drawH = img.height * scale;
+      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+      ctx.restore();
+      return outCanvas;
+    }
+
+    function isNoiseNumber(digits, rawToken, fullText) {
+      if (!digits || digits.length < 5 || digits.length > 8) return true;
+      if (/^\d{5}-\d{3}$/.test(rawToken)) return true;
       if (/\d{1,2}\/\d{1,2}/.test(rawToken)) return true;
       if (/\d{1,2}:\d{2}/.test(rawToken)) return true;
-      if (/\b(KG|G|M3|CM|MM|VOL|PED)\b/i.test(rawToken)) return true;
+      if (/\b(PED|PEDIDO)\b\s*[:\-]?\s*$/i.test(fullText.slice(0, Math.max(0, fullText.indexOf(rawToken))))) return true;
       return false;
     }
 
@@ -251,22 +277,21 @@
       const totalPixels = w * h;
       for (let i = 0; i < imgData.length; i += 4) {
         const lum = 0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2];
-        if (lum < 120) darkPixels++;
+        if (lum < 125) darkPixels++;
       }
       const density = darkPixels / Math.max(1, totalPixels);
-      const heightScore = h / 24;
-      return density * 100 + heightScore * 12;
+      const heightScore = h / 22;
+      return density * 100 + heightScore * 16;
     }
 
-    function drawPreviewWithHighlight(targetWord) {
-      if (!lastImageSource) return;
-      const canvas = el("previewCanvas");
-      const ctx = canvas.getContext("2d");
-      const maxW = 640;
-      const scale = Math.min(1, maxW / lastImageSource.width);
-      canvas.width = Math.round(lastImageSource.width * scale);
-      canvas.height = Math.round(lastImageSource.height * scale);
-      ctx.drawImage(lastImageSource, 0, 0, canvas.width, canvas.height);
+    function drawPreviewFromCanvas(sourceCanvas, targetWord) {
+      const preview = el("previewCanvas");
+      const ctx = preview.getContext("2d");
+      const maxW = 540;
+      const scale = Math.min(1, maxW / sourceCanvas.width);
+      preview.width = Math.round(sourceCanvas.width * scale);
+      preview.height = Math.round(sourceCanvas.height * scale);
+      ctx.drawImage(sourceCanvas, 0, 0, preview.width, preview.height);
 
       if (targetWord && targetWord.bbox) {
         const b = targetWord.bbox;
@@ -274,59 +299,70 @@
         ctx.lineWidth = 3;
         ctx.strokeRect(b.x0 * scale, b.y0 * scale, (b.x1 - b.x0) * scale, (b.y1 - b.y0) * scale);
       }
-      canvas.classList.remove("hidden");
+      preview.classList.remove("hidden");
       el("emptyPreview").classList.add("hidden");
     }
 
-    async function runOcrOnImage(file) {
-      const img = new Image();
-      img.onload = async () => {
-        lastImageSource = img;
-        drawPreviewWithHighlight(null);
-        el("ocrStatus").textContent = "Lendo etiqueta e analisando números em negrito...";
+    async function processCurrentImage() {
+      if (!lastImageSource) return;
+      const rotated = buildRotatedCanvas(lastImageSource, currentRotationDeg, 1100);
+      drawPreviewFromCanvas(rotated, null);
+      el("ocrStatus").textContent = `Lendo etiqueta (${currentRotationDeg}°) e buscando NF em negrito...`;
 
-        try {
-          const worker = await Tesseract.createWorker("por");
-          const { data } = await worker.recognize(img);
-          await worker.terminate();
+      try {
+        const worker = await Tesseract.createWorker("por");
+        const { data } = await worker.recognize(rotated);
+        await worker.terminate();
 
-          const canvas = el("previewCanvas");
-          const ctx = canvas.getContext("2d");
+        const rCtx = rotated.getContext("2d");
+        const fullText = data.text || "";
 
-          const words = (data.words || []).map((w) => {
+        const words = (data.words || [])
+          .map((w) => {
             const digits = (w.text || "").replace(/\D/g, "");
-            const score = measureBoldScore(ctx, w.bbox);
-            const nearNf = /\b(NF|NFE|NF-E|NR|NOTA|DOC)\b/i.test(data.text || "");
+            const idx = fullText.indexOf(w.text || "");
+            const contextBefore = idx > 0 ? fullText.slice(Math.max(0, idx - 12), idx) : "";
+            const isPed = /\bPED/i.test(contextBefore);
+            const score = measureBoldScore(rCtx, w.bbox) - (isPed ? 45 : 0);
             return {
               text: w.text,
               digits,
               bbox: w.bbox,
-              score: score + (nearNf ? 5 : 0),
-              noise: isNoiseNumber(digits, w.text)
+              score,
+              noise: isPed || isNoiseNumber(digits, w.text, fullText)
             };
-          }).filter((item) => !item.noise);
+          })
+          .filter((item) => !item.noise);
 
-          const scoresSorted = words.map((w) => w.score).sort((a, b) => a - b);
-          const medianScore = scoresSorted.length ? scoresSorted[Math.floor(scoresSorted.length / 2)] : 0;
+        const scoresSorted = words.map((w) => w.score).sort((a, b) => a - b);
+        const medianScore = scoresSorted.length ? scoresSorted[Math.floor(scoresSorted.length / 2)] : 0;
 
-          const filtered = boldFilterActive
-            ? words.filter((w) => w.score >= medianScore * 0.95)
-            : words;
+        const filtered = boldFilterActive
+          ? words.filter((w) => w.score >= medianScore * 0.95)
+          : words;
 
-          lastOcrWords = (filtered.length ? filtered : words).sort((a, b) => b.score - a.score);
-          renderCandidates(lastOcrWords);
+        lastOcrWords = (filtered.length ? filtered : words).sort((a, b) => b.score - a.score);
+        renderCandidates(lastOcrWords);
 
-          if (lastOcrWords.length > 0) {
-            const best = lastOcrWords[0];
-            el("nfInput").value = best.digits;
-            drawPreviewWithHighlight(best);
-            el("ocrStatus").textContent = `NF detectada em destaque: ${best.digits}`;
-          } else {
-            el("ocrStatus").textContent = "Nenhum número de NF claro encontrado. Digite ou toque em outro ajuste.";
-          }
-        } catch (err) {
-          el("ocrStatus").textContent = "Erro ao processar OCR: " + err.message;
+        if (lastOcrWords.length > 0) {
+          const best = lastOcrWords[0];
+          el("nfInput").value = best.digits;
+          drawPreviewFromCanvas(rotated, best);
+          el("ocrStatus").textContent = `NF detectada em negrito: ${best.digits}`;
+        } else {
+          el("ocrStatus").textContent = "NF não identificada automaticamente. Use 'Girar 90°', toque em um número ou digite.";
         }
+      } catch (err) {
+        el("ocrStatus").textContent = "Erro no OCR: " + err.message;
+      }
+    }
+
+    function loadFile(file) {
+      const img = new Image();
+      img.onload = () => {
+        lastImageSource = img;
+        currentRotationDeg = -90;
+        processCurrentImage();
       };
       img.src = URL.createObjectURL(file);
     }
@@ -345,7 +381,10 @@
         btn.textContent = item.digits;
         btn.addEventListener("click", () => {
           el("nfInput").value = item.digits;
-          drawPreviewWithHighlight(item);
+          if (lastImageSource) {
+            const rotated = buildRotatedCanvas(lastImageSource, currentRotationDeg, 1100);
+            drawPreviewFromCanvas(rotated, item);
+          }
         });
         container.appendChild(btn);
       });
@@ -552,6 +591,11 @@
       renderAll();
     });
 
+    el("btnRotate90").addEventListener("click", () => {
+      currentRotationDeg = (currentRotationDeg + 90) % 360;
+      if (lastImageSource) processCurrentImage();
+    });
+
     el("btnToggleBoldFilter").addEventListener("click", () => {
       boldFilterActive = !boldFilterActive;
       const btn = el("btnToggleBoldFilter");
@@ -574,11 +618,11 @@
     });
 
     el("cameraCaptureInput").addEventListener("change", (e) => {
-      if (e.target.files && e.target.files[0]) runOcrOnImage(e.target.files[0]);
+      if (e.target.files && e.target.files[0]) loadFile(e.target.files[0]);
     });
 
     el("galleryInput").addEventListener("change", (e) => {
-      if (e.target.files && e.target.files[0]) runOcrOnImage(e.target.files[0]);
+      if (e.target.files && e.target.files[0]) loadFile(e.target.files[0]);
     });
 
     el("btnOpenSheets").addEventListener("click", () => {
