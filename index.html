@@ -16,12 +16,12 @@
     <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-900 border border-slate-800 rounded-2xl p-5">
       <div>
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-2">
-          <span>Toque na Foto + OCR Negrito</span>
+          <span>Área de Mira OCR + Negrito</span>
           <span>•</span>
           <span>9 Ruas de Devolução</span>
         </div>
         <h1 class="text-2xl font-bold text-white">Endereçamento de Devolução — NF via OCR</h1>
-        <p class="text-sm text-slate-400">Toque direto no número da NF na imagem ou use a leitura automática, enderece nas Ruas 01 a 09 e envie apenas o número da rua ao Google Sheets.</p>
+        <p class="text-sm text-slate-400">Posicione ou clique sobre o número da NF na foto para ler apenas o que está dentro da área demarcada, enderece nas Ruas 01 a 09 e envie ao Google Sheets.</p>
       </div>
 
       <div class="flex flex-wrap gap-2">
@@ -86,10 +86,31 @@
           </label>
         </div>
 
-        <div class="relative bg-slate-950 border border-slate-800 rounded-xl overflow-hidden min-h-[220px] flex items-center justify-center">
-          <canvas id="previewCanvas" class="max-w-full max-h-[340px] hidden cursor-crosshair touch-none"></canvas>
+        <!-- Controles da Área de Leitura -->
+        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-xs font-semibold text-sky-300">Área de Leitura (somente o que está dentro)</span>
+            <div class="flex items-center gap-1.5">
+              <button id="btnAreaSmaller" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700">
+                - Área
+              </button>
+              <button id="btnAreaLarger" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700">
+                + Área
+              </button>
+              <button id="btnReadMarkedArea" type="button" class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition">
+                Ler Área Marcada
+              </button>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-400">
+            Arraste a caixa azul na imagem para posicionar sobre o número ou clique direto onde quer ler.
+          </p>
+        </div>
+
+        <div class="relative bg-slate-950 border border-slate-800 rounded-xl overflow-hidden min-h-[240px] flex items-center justify-center select-none">
+          <canvas id="previewCanvas" class="max-w-full max-h-[360px] hidden cursor-grab active:cursor-grabbing touch-none"></canvas>
           <div id="emptyPreview" class="text-center p-6 text-slate-500 text-sm">
-            Tire uma foto ou envie uma etiqueta. Depois, <strong class="text-slate-300">toque direto em cima do número da NF</strong> na imagem para preencher o campo.
+            Tire uma foto ou envie uma etiqueta. Depois, <strong class="text-slate-300">posicione a caixa azul sobre o número da NF</strong> e clique em <strong>Ler Área Marcada</strong> (ou toque direto no número).
           </div>
         </div>
 
@@ -205,7 +226,14 @@
     let lastImageSource = null;
     let lastRotatedCanvas = null;
     let lastOcrWords = [];
-    let isReadingCrop = false;
+    let isReadingArea = false;
+
+    // Área normalizada (0.0 a 1.0) sobre a imagem rotacionada
+    let roiBox = { cx: 0.5, cy: 0.5, w: 0.34, h: 0.16 };
+    let isDraggingRoi = false;
+    let dragStartPointer = { x: 0, y: 0 };
+    let pointerMovedDuringDrag = false;
+    let lastHighlightRect = null;
 
     const el = (id) => document.getElementById(id);
 
@@ -281,6 +309,17 @@
       return outCanvas;
     }
 
+    function getPixelCropFromRoi() {
+      if (!lastRotatedCanvas) return null;
+      const cw = lastRotatedCanvas.width;
+      const ch = lastRotatedCanvas.height;
+      const boxW = Math.max(40, Math.min(cw, Math.round(cw * roiBox.w)));
+      const boxH = Math.max(24, Math.min(ch, Math.round(ch * roiBox.h)));
+      const x0 = Math.max(0, Math.min(cw - boxW, Math.round(roiBox.cx * cw - boxW / 2)));
+      const y0 = Math.max(0, Math.min(ch - boxH, Math.round(roiBox.cy * ch - boxH / 2)));
+      return { x0, y0, w: boxW, h: boxH, x1: x0 + boxW, y1: y0 + boxH };
+    }
+
     function isNoiseNumber(digits, rawToken, fullText) {
       if (!digits || digits.length < 4 || digits.length > 9) return true;
       if (/^\d{5}-\d{3}$/.test(rawToken)) return true;
@@ -310,7 +349,8 @@
       return density * 100 + heightScore * 16;
     }
 
-    function drawPreviewFromCanvas(sourceCanvas, highlightRect, isTapMarker = false) {
+    function drawPreviewFromCanvas(sourceCanvas, highlightRect = null) {
+      if (!sourceCanvas) return;
       const preview = el("previewCanvas");
       const ctx = preview.getContext("2d");
       const maxW = 540;
@@ -319,51 +359,75 @@
       preview.height = Math.round(sourceCanvas.height * scale);
       ctx.drawImage(sourceCanvas, 0, 0, preview.width, preview.height);
 
+      // Desenha área de leitura (ROI) escurecendo fora e destacando a moldura interna
+      const roiW = Math.max(24, preview.width * roiBox.w);
+      const roiH = Math.max(16, preview.height * roiBox.h);
+      const roiX = Math.max(0, Math.min(preview.width - roiW, roiBox.cx * preview.width - roiW / 2));
+      const roiY = Math.max(0, Math.min(preview.height - roiH, roiBox.cy * preview.height - roiH / 2));
+
+      ctx.save();
+      ctx.fillStyle = "rgba(2, 6, 23, 0.45)";
+      ctx.fillRect(0, 0, preview.width, roiY);
+      ctx.fillRect(0, roiY + roiH, preview.width, Math.max(0, preview.height - (roiY + roiH)));
+      ctx.fillRect(0, roiY, roiX, roiH);
+      ctx.fillRect(roiX + roiW, roiY, Math.max(0, preview.width - (roiX + roiW)), roiH);
+
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(roiX, roiY, roiW, roiH);
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#38bdf8";
+      ctx.font = "bold 11px system-ui, sans-serif";
+      ctx.fillText("ÁREA DE LEITURA", roiX + 4, Math.max(12, roiY - 5));
+      ctx.restore();
+
       if (highlightRect) {
-        const x = highlightRect.x0 * scale;
-        const y = highlightRect.y0 * scale;
-        const w = (highlightRect.x1 - highlightRect.x0) * scale;
-        const h = (highlightRect.y1 - highlightRect.y0) * scale;
-        ctx.strokeStyle = isTapMarker ? "#38bdf8" : "#10b981";
+        ctx.strokeStyle = "#10b981";
         ctx.lineWidth = 3;
-        ctx.strokeRect(x, y, w, h);
+        ctx.strokeRect(
+          highlightRect.x0 * scale,
+          highlightRect.y0 * scale,
+          (highlightRect.x1 - highlightRect.x0) * scale,
+          (highlightRect.y1 - highlightRect.y0) * scale
+        );
       }
+
       preview.classList.remove("hidden");
       el("emptyPreview").classList.add("hidden");
     }
 
-    async function readCroppedRegionAt(clientX, clientY) {
-      if (!lastRotatedCanvas || isReadingCrop) return;
-      const preview = el("previewCanvas");
-      const rect = preview.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-
-      const relX = (clientX - rect.left) / rect.width;
-      const relY = (clientY - rect.top) / rect.height;
-      if (relX < 0 || relX > 1 || relY < 0 || relY > 1) return;
-
-      const cx = relX * lastRotatedCanvas.width;
-      const cy = relY * lastRotatedCanvas.height;
-
-      const cropW = Math.min(lastRotatedCanvas.width, Math.round(lastRotatedCanvas.width * 0.34));
-      const cropH = Math.min(lastRotatedCanvas.height, Math.round(lastRotatedCanvas.height * 0.16));
-      const x0 = Math.max(0, Math.round(cx - cropW / 2));
-      const y0 = Math.max(0, Math.round(cy - cropH / 2));
-      const actualW = Math.min(lastRotatedCanvas.width - x0, cropW);
-      const actualH = Math.min(lastRotatedCanvas.height - y0, cropH);
-
+    function buildEnhancedCropCanvas(crop) {
       const cropCanvas = document.createElement("canvas");
-      cropCanvas.width = actualW * 2;
-      cropCanvas.height = actualH * 2;
+      cropCanvas.width = crop.w * 2;
+      cropCanvas.height = crop.h * 2;
       const cCtx = cropCanvas.getContext("2d");
       cCtx.imageSmoothingEnabled = true;
-      cCtx.drawImage(lastRotatedCanvas, x0, y0, actualW, actualH, 0, 0, cropCanvas.width, cropCanvas.height);
+      cCtx.drawImage(lastRotatedCanvas, crop.x0, crop.y0, crop.w, crop.h, 0, 0, cropCanvas.width, cropCanvas.height);
 
-      drawPreviewFromCanvas(lastRotatedCanvas, { x0, y0, x1: x0 + actualW, y1: y0 + actualH }, true);
-      isReadingCrop = true;
-      el("ocrStatus").textContent = "Lendo número no ponto tocado...";
+      // Alto contraste leve para destacar dígitos em negrito dentro da área
+      const imgData = cCtx.getImageData(0, 0, cropCanvas.width, cropCanvas.height);
+      const d = imgData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        const boosted = lum < 155 ? Math.max(0, lum * 0.55) : Math.min(255, 255 - (255 - lum) * 0.4);
+        d[i] = d[i + 1] = d[i + 2] = boosted;
+      }
+      cCtx.putImageData(imgData, 0, 0);
+      return cropCanvas;
+    }
+
+    async function readOnlyInsideRoi() {
+      if (!lastRotatedCanvas || isReadingArea) return;
+      const crop = getPixelCropFromRoi();
+      if (!crop) return;
+
+      isReadingArea = true;
+      el("ocrStatus").textContent = "Lendo somente o que está dentro da área marcada...";
 
       try {
+        const cropCanvas = buildEnhancedCropCanvas(crop);
         const worker = await Tesseract.createWorker("por");
         await worker.setParameters({ tessedit_char_whitelist: "0123456789" });
         const { data } = await worker.recognize(cropCanvas);
@@ -373,29 +437,30 @@
         const tokens = rawText
           .split(/\s+/)
           .map((t) => t.replace(/\D/g, ""))
-          .filter((d) => d.length >= 4 && d.length <= 9);
+          .filter((d) => d.length >= 3 && d.length <= 9);
 
         const chosen = tokens.sort((a, b) => b.length - a.length)[0] || rawText.replace(/\D/g, "");
         if (chosen) {
           el("nfInput").value = chosen;
           el("nfInput").focus();
-          el("ocrStatus").textContent = `NF capturada no toque: ${chosen} (toque em outro ponto se quiser ajustar)`;
+          el("ocrStatus").textContent = `NF lida na área: ${chosen}`;
         } else {
           el("nfInput").focus();
-          el("ocrStatus").textContent = "Não saiu dígito nítido nesse toque. Tente tocar mais centralizado ou digite no campo NF.";
+          el("ocrStatus").textContent = "Nenhum número nítido dentro da área. Ajuste a caixa azul ou digite a NF.";
         }
       } catch (err) {
-        el("ocrStatus").textContent = "Erro ao ler ponto tocado: " + err.message;
+        el("ocrStatus").textContent = "Erro ao ler área: " + err.message;
       } finally {
-        isReadingCrop = false;
+        isReadingArea = false;
       }
     }
 
     async function processCurrentImage() {
       if (!lastImageSource) return;
       lastRotatedCanvas = buildRotatedCanvas(lastImageSource, currentRotationDeg, 1200);
+      lastHighlightRect = null;
       drawPreviewFromCanvas(lastRotatedCanvas, null);
-      el("ocrStatus").textContent = `Lendo etiqueta (${currentRotationDeg}°) ou toque direto no número da NF...`;
+      el("ocrStatus").textContent = `Imagem ajustada (${currentRotationDeg}°). Posicione a caixa azul sobre a NF ou toque nela.`;
 
       try {
         const worker = await Tesseract.createWorker("por");
@@ -434,14 +499,20 @@
 
         if (lastOcrWords.length > 0) {
           const best = lastOcrWords[0];
+          // Centraliza a área de leitura no melhor candidato detectado
+          roiBox.cx = Math.max(roiBox.w / 2, Math.min(1 - roiBox.w / 2, ((best.bbox.x0 + best.bbox.x1) / 2) / lastRotatedCanvas.width));
+          roiBox.cy = Math.max(roiBox.h / 2, Math.min(1 - roiBox.h / 2, ((best.bbox.y0 + best.bbox.y1) / 2) / lastRotatedCanvas.height));
+          lastHighlightRect = best.bbox;
           el("nfInput").value = best.digits;
-          drawPreviewFromCanvas(lastRotatedCanvas, best, false);
-          el("ocrStatus").textContent = `NF detectada: ${best.digits} — ou toque direto em qualquer número na imagem.`;
+          drawPreviewFromCanvas(lastRotatedCanvas, lastHighlightRect);
+          el("ocrStatus").textContent = `NF detectada: ${best.digits} — arraste a caixa azul ou clique em 'Ler Área Marcada'.`;
         } else {
-          el("ocrStatus").textContent = "Toque direto em cima do número da NF na foto para ler ou digite no campo.";
+          drawPreviewFromCanvas(lastRotatedCanvas, null);
+          el("ocrStatus").textContent = "Arraste a caixa azul sobre o número da NF e clique em 'Ler Área Marcada'.";
         }
       } catch (err) {
-        el("ocrStatus").textContent = "Erro no OCR automático. Toque direto no número da NF na foto: " + err.message;
+        drawPreviewFromCanvas(lastRotatedCanvas, null);
+        el("ocrStatus").textContent = "Arraste a caixa azul sobre o número da NF e clique em 'Ler Área Marcada'.";
       }
     }
 
@@ -450,6 +521,7 @@
       img.onload = () => {
         lastImageSource = img;
         currentRotationDeg = -90;
+        roiBox = { cx: 0.5, cy: 0.5, w: 0.34, h: 0.16 };
         processCurrentImage();
       };
       img.src = URL.createObjectURL(file);
@@ -458,7 +530,7 @@
     function renderCandidates(list) {
       const container = el("candidatesList");
       if (!list.length) {
-        container.innerHTML = '<span class="text-xs text-slate-500">Toque direto no número da NF na imagem</span>';
+        container.innerHTML = '<span class="text-xs text-slate-500">Use a área azul na imagem para ler a NF</span>';
         return;
       }
       container.innerHTML = "";
@@ -469,8 +541,9 @@
         btn.textContent = item.digits;
         btn.addEventListener("click", () => {
           el("nfInput").value = item.digits;
-          if (lastRotatedCanvas) {
-            drawPreviewFromCanvas(lastRotatedCanvas, item.bbox, false);
+          if (lastRotatedCanvas && item.bbox) {
+            lastHighlightRect = item.bbox;
+            drawPreviewFromCanvas(lastRotatedCanvas, lastHighlightRect);
           }
         });
         container.appendChild(btn);
@@ -653,8 +726,66 @@
       updateSyncStatus();
     }
 
-    el("previewCanvas").addEventListener("click", (e) => {
-      readCroppedRegionAt(e.clientX, e.clientY);
+    // Arrastar ou tocar na imagem para mover a área de leitura
+    const previewEl = el("previewCanvas");
+    previewEl.addEventListener("pointerdown", (e) => {
+      if (!lastRotatedCanvas) return;
+      isDraggingRoi = true;
+      pointerMovedDuringDrag = false;
+      dragStartPointer = { x: e.clientX, y: e.clientY };
+      previewEl.setPointerCapture(e.pointerId);
+    });
+
+    previewEl.addEventListener("pointermove", (e) => {
+      if (!isDraggingRoi || !lastRotatedCanvas) return;
+      const dx = Math.abs(e.clientX - dragStartPointer.x);
+      const dy = Math.abs(e.clientY - dragStartPointer.y);
+      if (dx > 5 || dy > 5) pointerMovedDuringDrag = true;
+
+      const rect = previewEl.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const relY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      roiBox.cx = Math.max(roiBox.w / 2, Math.min(1 - roiBox.w / 2, relX));
+      roiBox.cy = Math.max(roiBox.h / 2, Math.min(1 - roiBox.h / 2, relY));
+      drawPreviewFromCanvas(lastRotatedCanvas, lastHighlightRect);
+    });
+
+    previewEl.addEventListener("pointerup", (e) => {
+      if (!isDraggingRoi) return;
+      isDraggingRoi = false;
+      if (previewEl.hasPointerCapture(e.pointerId)) {
+        previewEl.releasePointerCapture(e.pointerId);
+      }
+      if (!pointerMovedDuringDrag && lastRotatedCanvas) {
+        const rect = previewEl.getBoundingClientRect();
+        const relX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const relY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+        roiBox.cx = Math.max(roiBox.w / 2, Math.min(1 - roiBox.w / 2, relX));
+        roiBox.cy = Math.max(roiBox.h / 2, Math.min(1 - roiBox.h / 2, relY));
+        drawPreviewFromCanvas(lastRotatedCanvas, lastHighlightRect);
+        readOnlyInsideRoi();
+      }
+    });
+
+    el("btnReadMarkedArea").addEventListener("click", () => {
+      readOnlyInsideRoi();
+    });
+
+    el("btnAreaSmaller").addEventListener("click", () => {
+      roiBox.w = Math.max(0.14, +(roiBox.w - 0.05).toFixed(2));
+      roiBox.h = Math.max(0.08, +(roiBox.h - 0.03).toFixed(2));
+      roiBox.cx = Math.max(roiBox.w / 2, Math.min(1 - roiBox.w / 2, roiBox.cx));
+      roiBox.cy = Math.max(roiBox.h / 2, Math.min(1 - roiBox.h / 2, roiBox.cy));
+      drawPreviewFromCanvas(lastRotatedCanvas, lastHighlightRect);
+    });
+
+    el("btnAreaLarger").addEventListener("click", () => {
+      roiBox.w = Math.min(0.85, +(roiBox.w + 0.05).toFixed(2));
+      roiBox.h = Math.min(0.45, +(roiBox.h + 0.03).toFixed(2));
+      roiBox.cx = Math.max(roiBox.w / 2, Math.min(1 - roiBox.w / 2, roiBox.cx));
+      roiBox.cy = Math.max(roiBox.h / 2, Math.min(1 - roiBox.h / 2, roiBox.cy));
+      drawPreviewFromCanvas(lastRotatedCanvas, lastHighlightRect);
     });
 
     el("btnSaveAddress").addEventListener("click", async () => {
