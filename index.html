@@ -2,1592 +2,636 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Endereçamento de Devolução - OCR</title>
-
-  <!-- Tailwind CSS via CDN -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Endereçamento de Devolução - OCR (9 Ruas)</title>
   <script src="https://cdn.tailwindcss.com"></script>
-
-  <!-- Google Fonts: Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-
-  <!-- Lucide Icons via CDN -->
-  <script src="https://unpkg.com/lucide@latest"></script>
-
-  <!-- Tesseract.js v5 via CDN para OCR no navegador -->
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-          },
-          colors: {
-            brand: {
-              50: '#f0f7ff',
-              100: '#e0effe',
-              500: '#2563eb',
-              600: '#1d4ed8',
-              700: '#1e40af',
-            }
-          }
-        }
-      }
-    };
-  </script>
-
   <style>
-    body {
-      font-family: 'Inter', sans-serif;
-      background-color: #f8fafc;
-      color: #0f172a;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    /* Animação suave da linha de scanner sobre a câmera/imagem */
-    @keyframes scanline {
-      0% { top: 10%; opacity: 0.4; }
-      50% { top: 85%; opacity: 1; }
-      100% { top: 10%; opacity: 0.4; }
-    }
-    .scanner-beam {
-      position: absolute;
-      left: 8%;
-      right: 8%;
-      height: 3px;
-      background: linear-gradient(90deg, transparent, #10b981, #34d399, #10b981, transparent);
-      box-shadow: 0 0 12px #10b981;
-      border-radius: 9999px;
-      animation: scanline 2.2s ease-in-out infinite;
-    }
-
-    /* Scrollbar discreta */
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    ::-webkit-scrollbar-track {
-      background: #f1f5f9;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #cbd5e1;
-      border-radius: 9999px;
-    }
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   </style>
 </head>
-<body class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <div class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+    <!-- Cabeçalho -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <div>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-2">
+          <span>OCR Negrito Ativo</span>
+          <span>•</span>
+          <span>9 Ruas de Devolução</span>
+        </div>
+        <h1 class="text-2xl font-bold text-white">Endereçamento de Devolução — NF via OCR</h1>
+        <p class="text-sm text-slate-400">Captura via câmera nativa ou galeria, leitura prioritária de NF em negrito nas Ruas 01 a 09 e integração direta com Google Sheets.</p>
+      </div>
 
-  <!-- Toast / Notificação Flutuante -->
-  <div id="toast-container" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+      <div class="flex flex-wrap gap-2">
+        <button id="btnOpenSheets" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+          Google Sheets
+        </button>
+        <button id="btnExportCsv" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold border border-slate-700 transition">
+          Exportar CSV
+        </button>
+        <button id="btnResetStreets" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-sm font-semibold border border-slate-700 transition">
+          Resetar 9 Ruas
+        </button>
+      </div>
+    </header>
 
-  <!-- Modal Customizado de Confirmação / Edição / Detalhes da Rua -->
-  <div id="modal-backdrop" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-40 hidden items-center justify-center p-4 transition-opacity">
-    <div id="modal-content" class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden">
-      <!-- Conteúdo injetado dinamicamente via JS -->
+    <!-- Painel Google Sheets -->
+    <section id="sheetsPanel" class="hidden bg-slate-900 border border-indigo-500/40 rounded-2xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-bold text-white">Integração Direta com Google Sheets (NF | RUA | OBSERVAÇÃO)</h2>
+          <p class="text-xs text-slate-400">Cole a URL do App da Web (<code>https://script.google.com/macros/s/.../exec</code>) gerada no Apps Script da sua planilha.</p>
+        </div>
+        <button id="btnCloseSheets" type="button" class="text-slate-400 hover:text-white text-sm px-2 py-1">Fechar ✕</button>
+      </div>
+
+      <div class="grid md:grid-cols-3 gap-3">
+        <input id="sheetsUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="md:col-span-2 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500" />
+        <button id="btnSaveSheetsUrl" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition">
+          Salvar &amp; Ativar
+        </button>
+      </div>
+    </section>
+
+    <!-- Grade principal: OCR + Endereçamento -->
+    <div class="grid lg:grid-cols-12 gap-6">
+      <!-- Captura & OCR -->
+      <section class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-lg font-bold text-white">1. Leitura da Etiqueta (OCR)</h2>
+          <button id="btnToggleBoldFilter" type="button" class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+            Filtro Negrito: ATIVO
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <label class="cursor-pointer flex items-center justify-center gap-2 px-3 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold text-center transition">
+            <span>Tirar Foto (Câmera)</span>
+            <input id="cameraCaptureInput" type="file" accept="image/*" capture="environment" class="hidden" />
+          </label>
+          <label class="cursor-pointer flex items-center justify-center gap-2 px-3 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold border border-slate-700 text-center transition">
+            <span>Enviar Foto / Galeria</span>
+            <input id="galleryInput" type="file" accept="image/*" class="hidden" />
+          </label>
+        </div>
+
+        <div class="relative bg-slate-950 border border-slate-800 rounded-xl overflow-hidden min-h-[220px] flex items-center justify-center">
+          <canvas id="previewCanvas" class="max-w-full max-h-[320px] hidden"></canvas>
+          <div id="emptyPreview" class="text-center p-6 text-slate-500 text-sm">
+            Tire uma foto ou selecione uma etiqueta para detectar o número da NF em negrito.
+          </div>
+        </div>
+
+        <div id="ocrStatus" class="text-xs text-slate-400">Aguardando imagem da etiqueta...</div>
+
+        <div>
+          <span class="text-xs font-semibold text-slate-400 block mb-1.5">Números detectados (toque para escolher):</span>
+          <div id="candidatesList" class="flex flex-wrap gap-2">
+            <span class="text-xs text-slate-500">Nenhum candidato ainda</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Formulário de Endereçamento -->
+      <section class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <h2 class="text-lg font-bold text-white">2. Confirmar NF e Endereçar na Rua</h2>
+
+        <div class="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label for="nfInput" class="block text-xs font-semibold text-slate-300 mb-1">Número da NF / NR *</label>
+            <input id="nfInput" type="text" inputmode="numeric" placeholder="Ex.: 000482910" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-lg font-bold text-emerald-300 focus:outline-none focus:border-emerald-500" />
+          </div>
+
+          <div>
+            <label for="selectedStreetLabel" class="block text-xs font-semibold text-slate-300 mb-1">Rua Selecionada *</label>
+            <input id="selectedStreetLabel" type="text" readonly class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-lg font-bold text-white" />
+          </div>
+        </div>
+
+        <!-- Grade 3x3 das 9 ruas -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-300">Selecione a Rua (01 a 09):</span>
+            <span id="totalVolumesBadge" class="text-xs text-slate-400">0 volumes endereçados</span>
+          </div>
+          <div id="streetSelectorGrid" class="grid grid-cols-3 gap-2.5"></div>
+        </div>
+
+        <!-- Observação + Chips rápidos -->
+        <div>
+          <label for="obsInput" class="block text-xs font-semibold text-slate-300 mb-1">Observação</label>
+          <input id="obsInput" type="text" placeholder="Ex.: Avaria caixa externa, falta volume..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500" />
+          <div class="flex flex-wrap gap-1.5 mt-2">
+            <button type="button" data-obs="Avaria" class="obs-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700">Avaria</button>
+            <button type="button" data-obs="Falta" class="obs-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700">Falta</button>
+            <button type="button" data-obs="Recusa Total" class="obs-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700">Recusa Total</button>
+            <button type="button" data-obs="Ag. Coleta" class="obs-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700">Ag. Coleta</button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <div id="syncStatusText" class="text-xs text-slate-400">Google Sheets: não configurado (salvo localmente)</div>
+          <button id="btnSaveAddress" type="button" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow transition">
+            Salvar e Enviar para Rua
+          </button>
+        </div>
+      </section>
     </div>
+
+    <!-- Mapa das 9 Ruas -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <h2 class="text-lg font-bold text-white">3. Mapa das Ruas de Devolução (9 Ruas)</h2>
+        <button id="btnRetryQueue" type="button" class="hidden px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold">
+          Reenviar Pendentes
+        </button>
+      </div>
+      <div id="streetsMapGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- Histórico -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <h2 class="text-lg font-bold text-white">4. Histórico de Endereçamentos</h2>
+        <input id="searchHistoryInput" type="search" placeholder="Buscar por NF, rua ou observação..." class="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white w-full sm:w-72" />
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase">
+              <th class="py-2.5 px-3">NF</th>
+              <th class="py-2.5 px-3">RUA</th>
+              <th class="py-2.5 px-3">OBSERVAÇÃO</th>
+              <th class="py-2.5 px-3">STATUS</th>
+              <th class="py-2.5 px-3 text-right">AÇÕES</th>
+            </tr>
+          </thead>
+          <tbody id="historyTableBody" class="divide-y divide-slate-800/70"></tbody>
+        </table>
+      </div>
+    </section>
   </div>
 
-  <!-- Cabeçalho Operacional -->
-  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-2xs">
-    <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
-          <i data-lucide="scan-line" class="w-6 h-6"></i>
-        </div>
-        <div>
-          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Endereçamento de Devolução</h1>
-          <p class="text-xs text-slate-500 flex items-center gap-1.5">
-            <span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
-            Leitura OCR &bull; Logística Reversa
-          </p>
-        </div>
-      </div>
-
-      <!-- Indicador rápido de volumes alocados -->
-      <div class="flex items-center gap-2">
-        <div class="bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-xl text-right">
-          <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Alocados</span>
-          <span id="header-total-count" class="text-sm font-extrabold text-blue-700">0 NRs</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Navegação Principal por Abas (Touch-friendly) -->
-    <nav class="max-w-5xl mx-auto px-4 pb-2">
-      <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200/80">
-        <button onclick="switchTab('scan')" id="tab-btn-scan"
-          class="tab-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-blue-700 shadow-xs">
-          <i data-lucide="camera" class="w-4 h-4 shrink-0"></i>
-          <span>Escanear</span>
-        </button>
-        <button onclick="switchTab('map')" id="tab-btn-map"
-          class="tab-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
-          <i data-lucide="layout-grid" class="w-4 h-4 shrink-0"></i>
-          <span>Mapa de Ruas</span>
-        </button>
-        <button onclick="switchTab('history')" id="tab-btn-history"
-          class="tab-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-600 hover:text-slate-900">
-          <i data-lucide="clipboard-list" class="w-4 h-4 shrink-0"></i>
-          <span>Histórico</span>
-        </button>
-      </div>
-    </nav>
-  </header>
-
-  <!-- Área Principal -->
-  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 pb-12">
-
-    <!-- ========================================================= -->
-    <!-- ABA 1: ESCANEAR & ENDEREÇAR                               -->
-    <!-- ========================================================= -->
-    <section id="view-scan" class="space-y-5">
-
-      <!-- Card 1: Captura de Etiqueta (Câmera ou Upload) -->
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <span class="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">1</span>
-            <h2 class="font-bold text-slate-800 text-sm sm:text-base">Leitura da Etiqueta (OCR)</h2>
-          </div>
-          <span id="ocr-badge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">
-            Aguardando imagem
-          </span>
-        </div>
-
-        <div class="p-4 space-y-4">
-          <!-- Visor da Câmera / Prévia da Imagem -->
-          <div id="camera-viewport" class="relative w-full aspect-16/10 sm:aspect-21/9 bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center border-2 border-slate-200">
-            
-            <!-- Placeholder inicial -->
-            <div id="camera-placeholder" class="text-center p-6 text-slate-300 flex flex-col items-center gap-2">
-              <div class="w-14 h-14 rounded-2xl bg-slate-800/90 border border-slate-700 flex items-center justify-center text-blue-400 mb-1">
-                <i data-lucide="qr-code" class="w-7 h-7"></i>
-              </div>
-              <p class="text-sm font-semibold text-white">Aponte a câmera ou envie a foto da etiqueta</p>
-              <p class="text-xs text-slate-400 max-w-xs">Foque na região onde consta o número da <strong class="text-slate-200">NR / Nota de Retorno</strong> para leitura automática.</p>
-            </div>
-
-            <!-- Stream de Vídeo ao Vivo -->
-            <video id="video-preview" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
-
-            <!-- Imagem Capturada ou Carregada -->
-            <img id="image-preview" alt="Prévia da etiqueta" class="hidden w-full h-full object-contain bg-slate-950" />
-
-            <!-- Guia Visual (Mira de Enquadramento) -->
-            <div id="viewfinder-guide" class="hidden absolute inset-0 pointer-events-none flex items-center justify-center p-6">
-              <div class="w-full max-w-md h-32 sm:h-36 border-2 border-emerald-400/90 rounded-xl relative shadow-[0_0_0_9999px_rgba(15,23,42,0.45)]">
-                <span class="absolute -top-6 left-2 bg-emerald-500 text-slate-950 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md">
-                  Enquadre o nº da NR aqui
-                </span>
-                <div class="scanner-beam"></div>
-              </div>
-            </div>
-
-            <!-- Overlay de Processamento OCR -->
-            <div id="ocr-loading-overlay" class="hidden absolute inset-0 bg-slate-900/80 backdrop-blur-xs flex flex-col items-center justify-center text-white p-4 z-10">
-              <div class="w-11 h-11 border-4 border-blue-400 border-t-transparent rounded-full animate-spin mb-3"></div>
-              <p id="ocr-status-text" class="text-sm font-semibold">Processando OCR da etiqueta...</p>
-              <div class="w-48 h-2 bg-slate-700 rounded-full overflow-hidden mt-2">
-                <div id="ocr-progress-bar" class="h-full bg-emerald-400 transition-all duration-200" style="width: 15%"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Canvas oculto para captura de frame e pré-processamento de contraste -->
-          <canvas id="capture-canvas" class="hidden"></canvas>
-
-          <!-- Botões de Ação de Captura -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <!-- Botão Ligar Câmera / Capturar Foto -->
-            <button type="button" id="btn-camera-action" onclick="handleCameraButton()"
-              class="w-full py-3.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-xs transition-all">
-              <i data-lucide="camera" class="w-5 h-5"></i>
-              <span id="btn-camera-label">Ativar Câmera Traseira</span>
-            </button>
-
-            <!-- Botão Upload de Imagem -->
-            <label for="file-upload-input"
-              class="w-full py-3.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-800 border border-slate-300 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer transition-all">
-              <i data-lucide="image-plus" class="w-5 h-5 text-slate-600"></i>
-              <span>Enviar Foto / Galeria</span>
-            </label>
-            <input id="file-upload-input" type="file" accept="image/*" class="hidden" onchange="handleFileUpload(event)" />
-          </div>
-
-          <!-- Botão secundário para fechar câmera se estiver ativa -->
-          <div id="camera-controls-bar" class="hidden flex items-center justify-between pt-1">
-            <button type="button" onclick="stopCamera()" class="text-xs font-semibold text-rose-600 hover:text-rose-700 flex items-center gap-1 py-1 px-2 rounded-lg hover:bg-rose-50">
-              <i data-lucide="video-off" class="w-4 h-4"></i> Desligar Câmera
-            </button>
-            <span class="text-xs text-slate-500">Toque em <strong>Capturar &amp; Ler NR</strong> para extrair</span>
-          </div>
-
-          <!-- Acordeão Recolhível com Texto Bruto Lido pelo OCR -->
-          <div class="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/70">
-            <button type="button" onclick="toggleRawOcrAccordion()"
-              class="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors">
-              <span class="flex items-center gap-1.5">
-                <i data-lucide="file-text" class="w-4 h-4 text-slate-400"></i>
-                Texto bruto lido pelo OCR (Auditoria)
-              </span>
-              <i id="accordion-chevron" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform"></i>
-            </button>
-            <div id="raw-ocr-panel" class="hidden px-3.5 pb-3 pt-1 border-t border-slate-200/80">
-              <pre id="raw-ocr-text" class="text-xs text-slate-600 whitespace-pre-wrap font-mono bg-white p-2.5 rounded-lg border border-slate-200 max-h-36 overflow-y-auto">Nenhuma leitura realizada ainda.</pre>
-              <div id="ocr-candidates-box" class="hidden mt-2">
-                <span class="text-[11px] font-semibold text-slate-500 block mb-1">Outros números detectados na etiqueta (clique para usar):</span>
-                <div id="ocr-candidates-list" class="flex flex-wrap gap-1.5"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Card 2: Conferência da NR e Seleção de Rua -->
-      <form id="allocation-form" onsubmit="saveAllocation(event)" class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-          <div class="flex items-center gap-2">
-            <span class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center justify-center">2</span>
-            <h2 class="font-bold text-slate-800 text-sm sm:text-base">Conferir NR &amp; Escolher Rua</h2>
-          </div>
-          <button type="button" onclick="clearCurrentForm()" class="text-xs font-semibold text-slate-500 hover:text-slate-800 px-2 py-1 rounded-lg hover:bg-slate-100">
-            Limpar campos
-          </button>
-        </div>
-
-        <div class="p-4 space-y-5">
-          <!-- Campo Número da NR -->
-          <div>
-            <label for="nr-input" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-              Número da NR (Nota de Retorno) *
-            </label>
-            <div class="relative flex items-center">
-              <span class="absolute left-3.5 text-slate-400 font-bold text-sm select-none">NR</span>
-              <input id="nr-input" type="text" required placeholder="Ex: 0048291"
-                class="w-full pl-11 pr-12 py-3.5 text-lg sm:text-xl font-extrabold tracking-wide text-slate-900 bg-slate-50 border-2 border-slate-300 focus:border-blue-600 focus:bg-white rounded-xl outline-none transition-all" />
-              <button type="button" onclick="document.getElementById('nr-input').value=''; document.getElementById('nr-input').focus();"
-                title="Limpar número"
-                class="absolute right-3 p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
-                <i data-lucide="x-circle" class="w-5 h-5"></i>
-              </button>
-            </div>
-            <p id="nr-detection-hint" class="text-xs text-slate-500 mt-1.5">
-              O número será preenchido automaticamente após a leitura ou você pode digitar/corrigir acima.
-            </p>
-          </div>
-
-          <!-- Seletor Visual de Rua de Endereçamento -->
-          <div>
-            <div class="flex items-center justify-between mb-2">
-              <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">
-                Selecione a Rua de Destino *
-              </label>
-              <button type="button" onclick="openManageStreetsModal()"
-                class="text-xs font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1 py-1 px-2 rounded-lg hover:bg-blue-50">
-                <i data-lucide="settings-2" class="w-3.5 h-3.5"></i>
-                Personalizar Ruas
-              </button>
-            </div>
-
-            <!-- Grid de Ruas Clicáveis (Renderizado via JS) -->
-            <div id="street-selector-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
-          </div>
-
-          <!-- Campo de Status / Observação com Chips Rápidos -->
-          <div>
-            <label for="status-input" class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-              Status / Observação (Opcional)
-            </label>
-            <div class="flex flex-wrap gap-1.5 mb-2" id="status-chips">
-              <button type="button" onclick="selectStatusChip('Normal / Conferido')"
-                class="chip-btn text-xs font-medium px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:border-blue-400 transition-all">
-                Normal / Conferido
-              </button>
-              <button type="button" onclick="selectStatusChip('Avaria')"
-                class="chip-btn text-xs font-medium px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:border-amber-400 transition-all">
-                Avaria
-              </button>
-              <button type="button" onclick="selectStatusChip('Falta / Divergência')"
-                class="chip-btn text-xs font-medium px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:border-rose-400 transition-all">
-                Falta / Divergência
-              </button>
-              <button type="button" onclick="selectStatusChip('Recusa Total')"
-                class="chip-btn text-xs font-medium px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:border-purple-400 transition-all">
-                Recusa Total
-              </button>
-              <button type="button" onclick="selectStatusChip('Ag. Coleta')"
-                class="chip-btn text-xs font-medium px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 text-slate-700 hover:border-emerald-400 transition-all">
-                Ag. Coleta
-              </button>
-            </div>
-            <input id="status-input" type="text" placeholder="Ex: Caixa avariada, volume 1/2, cliente X..."
-              class="w-full px-3.5 py-2.5 text-sm text-slate-800 bg-slate-50 border border-slate-300 focus:border-blue-600 focus:bg-white rounded-xl outline-none transition-all" />
-          </div>
-
-          <!-- Botão Principal de Confirmação -->
-          <button type="submit"
-            class="w-full py-4 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-base flex items-center justify-center gap-2.5 shadow-md shadow-emerald-600/15 transition-all">
-            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
-            <span>Confirmar Endereçamento</span>
-          </button>
-        </div>
-      </form>
-    </section>
-
-    <!-- ========================================================= -->
-    <!-- ABA 2: MAPA DE RUAS                                       -->
-    <!-- ========================================================= -->
-    <section id="view-map" class="hidden space-y-5">
-      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 class="text-base sm:text-lg font-bold text-slate-900">Mapa das Ruas de Devolução</h2>
-          <p class="text-xs text-slate-500">Toque em uma rua para visualizar as NRs alocadas, transferir de endereço ou dar baixa.</p>
-        </div>
-        <button type="button" onclick="openManageStreetsModal()"
-          class="self-start sm:self-auto py-2 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs flex items-center gap-1.5 border border-slate-200 transition-colors">
-          <i data-lucide="plus-circle" class="w-4 h-4 text-blue-600"></i>
-          Gerenciar Ruas
-        </button>
-      </div>
-
-      <!-- Grid de Cards das Ruas -->
-      <div id="streets-map-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"></div>
-    </section>
-
-    <!-- ========================================================= -->
-    <!-- ABA 3: HISTÓRICO / EXPORTAR                               -->
-    <!-- ========================================================= -->
-    <section id="view-history" class="hidden space-y-4">
-      <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 class="text-base sm:text-lg font-bold text-slate-900">Histórico de Endereçamento</h2>
-            <p class="text-xs text-slate-500">Consulte, filtre ou exporte os registros para planilha Excel / Google Sheets.</p>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" onclick="exportToCSV()"
-              class="py-2.5 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-2xs transition-colors">
-              <i data-lucide="download" class="w-4 h-4"></i>
-              Exportar CSV
-            </button>
-            <button type="button" onclick="confirmClearAllData()"
-              class="py-2.5 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-xs flex items-center gap-1.5 transition-colors">
-              <i data-lucide="trash-2" class="w-4 h-4"></i>
-              Limpar Tudo
-            </button>
-          </div>
-        </div>
-
-        <!-- Barra de Busca e Filtro por Rua -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <div class="sm:col-span-2 relative">
-            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-            <input id="history-search" type="text" oninput="renderHistoryTable()" placeholder="Buscar por número da NR, observação ou status..."
-              class="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:border-blue-600 focus:bg-white outline-none" />
-          </div>
-          <div>
-            <select id="history-street-filter" onchange="renderHistoryTable()"
-              class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl focus:border-blue-600 focus:bg-white outline-none font-medium text-slate-700">
-              <option value="ALL">Todas as Ruas</option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Tabela Responsiva -->
-        <div class="overflow-x-auto border border-slate-200 rounded-xl">
-          <table class="w-full text-left border-collapse">
-            <thead>
-              <tr class="bg-slate-100/80 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-                <th class="py-3 px-3.5">Nº NR</th>
-                <th class="py-3 px-3.5">Rua</th>
-                <th class="py-3 px-3.5">Status / Obs.</th>
-                <th class="py-3 px-3.5">Data / Hora</th>
-                <th class="py-3 px-3.5 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody id="history-table-body" class="divide-y divide-slate-100 text-sm">
-              <!-- Linhas renderizadas via JS -->
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- Script Principal da Aplicação -->
   <script>
-    // =========================================================================
-    // 1. ESTADO GLOBAL E PERSISTÊNCIA (LOCALSTORAGE)
-    // =========================================================================
+    const DEFAULT_STREETS = Array.from({ length: 9 }, (_, i) => `Rua ${String(i + 1).padStart(2, "0")}`);
     const STORAGE_KEYS = {
-      STREETS: 'devolucao_ocr_streets_v2',
-      RECORDS: 'devolucao_ocr_records_v1',
-      LAST_STREET: 'devolucao_ocr_last_street_v1'
+      STREETS: "devolucao_9ruas_streets_v1",
+      RECORDS: "devolucao_9ruas_records_v1",
+      SHEETS_URL: "devolucao_9ruas_sheets_url_v1"
     };
 
-    const DEFAULT_STREETS = [
-      { id: 'R01', name: 'Rua 01', desc: 'Devolução Geral' },
-      { id: 'R02', name: 'Rua 02', desc: 'Devolução Geral' },
-      { id: 'R03', name: 'Rua 03', desc: 'Recusa Total' },
-      { id: 'R04', name: 'Rua 04', desc: 'Avarias' },
-      { id: 'R05', name: 'Rua 05', desc: 'Falta / Divergência' },
-      { id: 'R06', name: 'Rua 06', desc: 'Ag. Conferência' },
-      { id: 'R07', name: 'Rua 07', desc: 'Ag. Coleta' },
-      { id: 'R08', name: 'Rua 08', desc: 'Prioridade / Urgente' },
-      { id: 'R09', name: 'Rua 09', desc: 'Triagem / Outros' }
-    ];
-
-    let state = {
-      streets: [],
-      records: [],
-      selectedStreetId: null,
-      cameraStream: null,
-      isCameraActive: false,
-      currentTab: 'scan'
-    };
-
-    // Inicializa dados do localStorage
-    function loadState() {
-      try {
-        const savedStreets = localStorage.getItem(STORAGE_KEYS.STREETS);
-        const savedRecords = localStorage.getItem(STORAGE_KEYS.RECORDS);
-        const lastStreet = localStorage.getItem(STORAGE_KEYS.LAST_STREET);
-
-        state.streets = savedStreets ? JSON.parse(savedStreets) : [...DEFAULT_STREETS];
-        state.records = savedRecords ? JSON.parse(savedRecords) : [];
-        state.selectedStreetId = (lastStreet && state.streets.some(s => s.id === lastStreet))
-          ? lastStreet
-          : (state.streets[0]?.id || null);
-      } catch (err) {
-        console.error('Erro ao carregar dados locais:', err);
-        state.streets = [...DEFAULT_STREETS];
-        state.records = [];
-        state.selectedStreetId = state.streets[0]?.id || null;
-      }
+    let streets = JSON.parse(localStorage.getItem(STORAGE_KEYS.STREETS) || "null") || [...DEFAULT_STREETS];
+    if (streets.length !== 9) {
+      streets = [...DEFAULT_STREETS];
+      localStorage.setItem(STORAGE_KEYS.STREETS, JSON.stringify(streets));
     }
 
-    function persistStreets() {
-      localStorage.setItem(STORAGE_KEYS.STREETS, JSON.stringify(state.streets));
+    let records = JSON.parse(localStorage.getItem(STORAGE_KEYS.RECORDS) || "[]");
+    let sheetsUrl = localStorage.getItem(STORAGE_KEYS.SHEETS_URL) || "";
+    let selectedStreet = streets[0];
+    let boldFilterActive = true;
+    let lastImageSource = null;
+    let lastOcrWords = [];
+
+    const el = (id) => document.getElementById(id);
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEYS.STREETS, JSON.stringify(streets));
+      localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(records));
     }
 
-    function persistRecords() {
-      localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(state.records));
-      updateHeaderCounter();
-    }
-
-    function updateHeaderCounter() {
-      const countEl = document.getElementById('header-total-count');
-      const total = state.records.length;
-      countEl.textContent = `${total} ${total === 1 ? 'NR' : 'NRs'}`;
-    }
-
-    // =========================================================================
-    // 2. FEEDBACK SONORO (WEB AUDIO API) & NOTIFICAÇÕES TOAST
-    // =========================================================================
-    function playBeep(type = 'success') {
-      try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-
-        if (type === 'success') {
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(880, ctx.currentTime);
-          osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.08);
-          gain.gain.setValueAtTime(0.12, ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
-          osc.start(ctx.currentTime);
-          osc.stop(ctx.currentTime + 0.25);
-        } else if (type === 'scan') {
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(1046.5, ctx.currentTime);
-          gain.gain.setValueAtTime(0.1, ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14);
-          osc.start(ctx.currentTime);
-          osc.stop(ctx.currentTime + 0.14);
-        } else {
-          osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(240, ctx.currentTime);
-          gain.gain.setValueAtTime(0.1, ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
-          osc.start(ctx.currentTime);
-          osc.stop(ctx.currentTime + 0.22);
-        }
-      } catch (e) {
-        // Ignora bloqueio de áudio se houver
-      }
-    }
-
-    function showToast(message, variant = 'success') {
-      const container = document.getElementById('toast-container');
-      const toast = document.createElement('div');
-      const colors = {
-        success: 'bg-emerald-600 text-white border-emerald-500',
-        info: 'bg-slate-800 text-white border-slate-700',
-        warning: 'bg-amber-500 text-slate-950 border-amber-400',
-        error: 'bg-rose-600 text-white border-rose-500'
-      };
-      const icons = {
-        success: 'check-circle-2',
-        info: 'info',
-        warning: 'alert-triangle',
-        error: 'alert-circle'
-      };
-
-      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg border text-sm font-semibold transition-all duration-300 transform translate-y-0 ${colors[variant] || colors.info}`;
-      toast.innerHTML = `
-        <i data-lucide="${icons[variant] || 'info'}" class="w-5 h-5 shrink-0"></i>
-        <span class="flex-1">${message}</span>
-      `;
-      container.appendChild(toast);
-      lucide.createIcons({ nodes: [toast] });
-
-      setTimeout(() => {
-        toast.style.opacity = '0';
-        toast.style.transform = 'translateY(-8px)';
-        setTimeout(() => toast.remove(), 300);
-      }, 3200);
-    }
-
-    // =========================================================================
-    // 3. NAVEGAÇÃO ENTRE ABAS
-    // =========================================================================
-    function switchTab(tabName) {
-      state.currentTab = tabName;
-      ['scan', 'map', 'history'].forEach(t => {
-        const viewEl = document.getElementById(`view-${t}`);
-        const btnEl = document.getElementById(`tab-btn-${t}`);
-        if (t === tabName) {
-          viewEl.classList.remove('hidden');
-          btnEl.classList.add('bg-white', 'text-blue-700', 'shadow-xs');
-          btnEl.classList.remove('text-slate-600');
-        } else {
-          viewEl.classList.add('hidden');
-          btnEl.classList.remove('bg-white', 'text-blue-700', 'shadow-xs');
-          btnEl.classList.add('text-slate-600');
-        }
-      });
-
-      if (tabName !== 'scan' && state.isCameraActive) {
-        stopCamera();
-      }
-      if (tabName === 'map') renderStreetsMap();
-      if (tabName === 'history') {
-        populateHistoryStreetFilter();
-        renderHistoryTable();
-      }
-    }
-
-    // =========================================================================
-    // 4. CÂMERA TRASEIRA, CAPTURA & UPLOAD DE IMAGEM
-    // =========================================================================
-    async function handleCameraButton() {
-      if (!state.isCameraActive) {
-        await startCamera();
+    function updateSyncStatus() {
+      const pendingCount = records.filter((r) => r.syncStatus === "pending").length;
+      el("btnRetryQueue").classList.toggle("hidden", pendingCount === 0);
+      if (!sheetsUrl) {
+        el("syncStatusText").textContent = "Google Sheets: não configurado (salvo localmente)";
+      } else if (pendingCount > 0) {
+        el("syncStatusText").textContent = `Google Sheets: ${pendingCount} envio(s) pendente(s) de sincronização`;
       } else {
-        captureFrameAndRunOCR();
+        el("syncStatusText").textContent = "Google Sheets: conectado e sincronizado";
       }
     }
 
-    async function startCamera() {
-      const video = document.getElementById('video-preview');
-      const placeholder = document.getElementById('camera-placeholder');
-      const imgPreview = document.getElementById('image-preview');
-      const guide = document.getElementById('viewfinder-guide');
-      const controlsBar = document.getElementById('camera-controls-bar');
-      const btnAction = document.getElementById('btn-camera-action');
-      const btnLabel = document.getElementById('btn-camera-label');
-
+    async function sendToSheets(payload) {
+      if (!sheetsUrl) return "local";
       try {
-        // Prioriza câmera traseira (environment) em dispositivos móveis
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
-          },
-          audio: false
+        await fetch(sheetsUrl, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
         });
-
-        state.cameraStream = stream;
-        state.isCameraActive = true;
-
-        video.srcObject = stream;
-        video.classList.remove('hidden');
-        placeholder.classList.add('hidden');
-        imgPreview.classList.add('hidden');
-        guide.classList.remove('hidden');
-        controlsBar.classList.remove('hidden');
-
-        btnAction.classList.remove('bg-blue-600', 'hover:bg-blue-700');
-        btnAction.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
-        btnLabel.textContent = 'Capturar & Ler NR';
-        updateOcrBadge('Câmera ativa', 'bg-emerald-100 text-emerald-700');
-      } catch (err) {
-        console.error('Erro ao acessar câmera:', err);
-        showToast('Não foi possível abrir a câmera. Verifique as permissões ou envie uma foto.', 'warning');
-      }
-    }
-
-    function stopCamera() {
-      const video = document.getElementById('video-preview');
-      const guide = document.getElementById('viewfinder-guide');
-      const controlsBar = document.getElementById('camera-controls-bar');
-      const btnAction = document.getElementById('btn-camera-action');
-      const btnLabel = document.getElementById('btn-camera-label');
-      const placeholder = document.getElementById('camera-placeholder');
-      const imgPreview = document.getElementById('image-preview');
-
-      if (state.cameraStream) {
-        state.cameraStream.getTracks().forEach(track => track.stop());
-        state.cameraStream = null;
-      }
-      state.isCameraActive = false;
-      video.srcObject = null;
-      video.classList.add('hidden');
-      guide.classList.add('hidden');
-      controlsBar.classList.add('hidden');
-
-      if (imgPreview.classList.contains('hidden')) {
-        placeholder.classList.remove('hidden');
-      }
-
-      btnAction.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
-      btnAction.classList.add('bg-blue-600', 'hover:bg-blue-700');
-      btnLabel.textContent = 'Ativar Câmera Traseira';
-    }
-
-    function captureFrameAndRunOCR() {
-      const video = document.getElementById('video-preview');
-      const canvas = document.getElementById('capture-canvas');
-      const imgPreview = document.getElementById('image-preview');
-
-      if (!video.videoWidth) return;
-
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-      // Pré-processamento leve (escala de cinza + aumento de contraste) para melhorar precisão do OCR
-      preprocessCanvasForOCR(ctx, canvas.width, canvas.height);
-
-      const dataUrl = canvas.toDataURL('image/png');
-      imgPreview.src = dataUrl;
-      imgPreview.classList.remove('hidden');
-      stopCamera();
-
-      runTesseractOCR(dataUrl);
-    }
-
-    function handleFileUpload(event) {
-      const file = event.target.files?.[0];
-      if (!file) return;
-
-      if (state.isCameraActive) stopCamera();
-
-      const reader = new FileReader();
-      reader.onload = function (e) {
-        const img = new Image();
-        img.onload = function () {
-          const canvas = document.getElementById('capture-canvas');
-          // Limita largura máxima a 1400px para velocidade e boa legibilidade
-          const maxW = 1400;
-          const scale = img.width > maxW ? maxW / img.width : 1;
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
-
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          preprocessCanvasForOCR(ctx, canvas.width, canvas.height);
-
-          const processedUrl = canvas.toDataURL('image/png');
-          const imgPreview = document.getElementById('image-preview');
-          const placeholder = document.getElementById('camera-placeholder');
-
-          imgPreview.src = processedUrl;
-          imgPreview.classList.remove('hidden');
-          placeholder.classList.add('hidden');
-
-          runTesseractOCR(processedUrl);
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
-      event.target.value = '';
-    }
-
-    // Melhora contraste e nitidez de texto impresso em etiquetas térmicas
-    function preprocessCanvasForOCR(ctx, width, height) {
-      try {
-        const imgData = ctx.getImageData(0, 0, width, height);
-        const data = imgData.data;
-        const contrast = 1.28; // Fator de contraste
-        const intercept = 128 * (1 - contrast);
-
-        for (let i = 0; i < data.length; i += 4) {
-          // Luminância perceptual
-          const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-          let adjusted = gray * contrast + intercept;
-          adjusted = Math.max(0, Math.min(255, adjusted));
-          data[i] = adjusted;
-          data[i + 1] = adjusted;
-          data[i + 2] = adjusted;
-        }
-        ctx.putImageData(imgData, 0, 0);
+        return "synced";
       } catch (e) {
-        // Fallback silencioso se houver restrição de canvas
+        return "pending";
       }
     }
 
-    // =========================================================================
-    // 5. PROCESSAMENTO OCR (TESSERACT.JS) & EXTRATOR REGEX DE NR
-    // =========================================================================
-    function updateOcrBadge(text, classes) {
-      const badge = document.getElementById('ocr-badge');
-      badge.textContent = text;
-      badge.className = `text-xs font-semibold px-2.5 py-1 rounded-full ${classes}`;
+    function isNoiseNumber(text, rawToken) {
+      const clean = text.replace(/\D/g, "");
+      if (!clean || clean.length < 3) return true;
+      if (clean.length > 11) return true;
+      if (/^\d{5}-\d{3}$/.test(rawToken) || (clean.length === 8 && /\d{5}[-\s]?\d{3}/.test(rawToken))) return true;
+      if (/\d{1,2}\/\d{1,2}/.test(rawToken)) return true;
+      if (/\d{1,2}:\d{2}/.test(rawToken)) return true;
+      if (/\b(KG|G|M3|CM|MM|VOL|PED)\b/i.test(rawToken)) return true;
+      return false;
     }
 
-    async function runTesseractOCR(imageSource) {
-      const overlay = document.getElementById('ocr-loading-overlay');
-      const statusText = document.getElementById('ocr-status-text');
-      const progressBar = document.getElementById('ocr-progress-bar');
+    function measureBoldScore(ctx, bbox) {
+      const x0 = Math.max(0, Math.floor(bbox.x0));
+      const y0 = Math.max(0, Math.floor(bbox.y0));
+      const w = Math.max(1, Math.min(ctx.canvas.width - x0, Math.floor(bbox.x1 - bbox.x0)));
+      const h = Math.max(1, Math.min(ctx.canvas.height - y0, Math.floor(bbox.y1 - bbox.y0)));
+      const imgData = ctx.getImageData(x0, y0, w, h).data;
 
-      overlay.classList.remove('hidden');
-      progressBar.style.width = '10%';
-      statusText.textContent = 'Inicializando motor OCR...';
-      updateOcrBadge('Lendo etiqueta...', 'bg-blue-100 text-blue-700');
+      let darkPixels = 0;
+      const totalPixels = w * h;
+      for (let i = 0; i < imgData.length; i += 4) {
+        const lum = 0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2];
+        if (lum < 120) darkPixels++;
+      }
+      const density = darkPixels / Math.max(1, totalPixels);
+      const heightScore = h / 24;
+      return density * 100 + heightScore * 12;
+    }
 
-      try {
-        const worker = await Tesseract.createWorker('por', 1, {
-          logger: m => {
-            if (m.status === 'recognizing text') {
-              const pct = Math.max(20, Math.round(m.progress * 100));
-              progressBar.style.width = `${pct}%`;
-              statusText.textContent = `Extraindo texto da etiqueta (${pct}%)...`;
-            }
+    function drawPreviewWithHighlight(targetWord) {
+      if (!lastImageSource) return;
+      const canvas = el("previewCanvas");
+      const ctx = canvas.getContext("2d");
+      const maxW = 640;
+      const scale = Math.min(1, maxW / lastImageSource.width);
+      canvas.width = Math.round(lastImageSource.width * scale);
+      canvas.height = Math.round(lastImageSource.height * scale);
+      ctx.drawImage(lastImageSource, 0, 0, canvas.width, canvas.height);
+
+      if (targetWord && targetWord.bbox) {
+        const b = targetWord.bbox;
+        ctx.strokeStyle = "#10b981";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(b.x0 * scale, b.y0 * scale, (b.x1 - b.x0) * scale, (b.y1 - b.y0) * scale);
+      }
+      canvas.classList.remove("hidden");
+      el("emptyPreview").classList.add("hidden");
+    }
+
+    async function runOcrOnImage(file) {
+      const img = new Image();
+      img.onload = async () => {
+        lastImageSource = img;
+        drawPreviewWithHighlight(null);
+        el("ocrStatus").textContent = "Lendo etiqueta e analisando números em negrito...";
+
+        try {
+          const worker = await Tesseract.createWorker("por");
+          const { data } = await worker.recognize(img);
+          await worker.terminate();
+
+          const canvas = el("previewCanvas");
+          const ctx = canvas.getContext("2d");
+
+          const words = (data.words || []).map((w) => {
+            const digits = (w.text || "").replace(/\D/g, "");
+            const score = measureBoldScore(ctx, w.bbox);
+            const nearNf = /\b(NF|NFE|NF-E|NR|NOTA|DOC)\b/i.test(data.text || "");
+            return {
+              text: w.text,
+              digits,
+              bbox: w.bbox,
+              score: score + (nearNf ? 5 : 0),
+              noise: isNoiseNumber(digits, w.text)
+            };
+          }).filter((item) => !item.noise);
+
+          const scoresSorted = words.map((w) => w.score).sort((a, b) => a - b);
+          const medianScore = scoresSorted.length ? scoresSorted[Math.floor(scoresSorted.length / 2)] : 0;
+
+          const filtered = boldFilterActive
+            ? words.filter((w) => w.score >= medianScore * 0.95)
+            : words;
+
+          lastOcrWords = (filtered.length ? filtered : words).sort((a, b) => b.score - a.score);
+          renderCandidates(lastOcrWords);
+
+          if (lastOcrWords.length > 0) {
+            const best = lastOcrWords[0];
+            el("nfInput").value = best.digits;
+            drawPreviewWithHighlight(best);
+            el("ocrStatus").textContent = `NF detectada em destaque: ${best.digits}`;
+          } else {
+            el("ocrStatus").textContent = "Nenhum número de NF claro encontrado. Digite ou toque em outro ajuste.";
           }
-        });
-
-        const { data: { text } } = await worker.recognize(imageSource);
-        await worker.terminate();
-
-        document.getElementById('raw-ocr-text').textContent = text.trim() || '(Nenhum texto legível detectado)';
-        const extraction = extractNRFromText(text);
-
-        const nrInput = document.getElementById('nr-input');
-        const hintEl = document.getElementById('nr-detection-hint');
-
-        if (extraction.bestMatch) {
-          nrInput.value = extraction.bestMatch;
-          nrInput.classList.add('ring-2', 'ring-emerald-500');
-          setTimeout(() => nrInput.classList.remove('ring-2', 'ring-emerald-500'), 1400);
-
-          hintEl.innerHTML = `<span class="text-emerald-700 font-semibold">✓ NR identificada automaticamente (${extraction.ruleLabel}). Confira antes de salvar.</span>`;
-          updateOcrBadge(`NR ${extraction.bestMatch} detectada`, 'bg-emerald-100 text-emerald-700');
-          playBeep('scan');
-          showToast(`NR ${extraction.bestMatch} identificada com sucesso!`, 'success');
-        } else {
-          hintEl.innerHTML = `<span class="text-amber-700 font-semibold">⚠ Não foi possível isolar a NR automaticamente. Digite manualmente ou escolha um número abaixo.</span>`;
-          updateOcrBadge('Revisão manual', 'bg-amber-100 text-amber-800');
-          playBeep('warning');
-          showToast('Etiqueta lida, mas confira/digite o número da NR.', 'warning');
+        } catch (err) {
+          el("ocrStatus").textContent = "Erro ao processar OCR: " + err.message;
         }
-
-        renderCandidateChips(extraction.allNumbers);
-      } catch (err) {
-        console.error('Erro no OCR:', err);
-        updateOcrBadge('Erro na leitura', 'bg-rose-100 text-rose-700');
-        showToast('Falha ao processar OCR. Tente uma foto mais nítida.', 'error');
-      } finally {
-        overlay.classList.add('hidden');
-      }
-    }
-
-    /**
-     * Regex inteligente para etiquetas de logística reversa no Brasil:
-     * Procura padrões explícitos como:
-     * - "NR: 123456", "N.R. 123456", "NR-123456", "N° NR 123456"
-     * - "NOTA DE RETORNO: 123456", "DEVOLUCAO: 123456", "NF-E / NOTA: 123456"
-     * - Caso não encontre prefixo, seleciona sequências numéricas típicas de NR (5 a 9 dígitos)
-     */
-    function extractNRFromText(rawText) {
-      const normalized = rawText
-        .toUpperCase()
-        .replace(/[|]/g, '1')
-        .replace(/\s+/g, ' ');
-
-      const patterns = [
-        {
-          label: 'Prefixo NR',
-          regex: /(?:N\.?\s*R\.?|NOTA\s*(?:DE)?\s*RETORNO)\s*(?:N[º°O]?\.?)?\s*[:\-–#]?\s*([0-9]{4,10})/i
-        },
-        {
-          label: 'Prefixo Devolução / Retorno',
-          regex: /(?:DEVOLU[CÇ][AÃ]O|RETORNO|DEV\.?)\s*(?:N[º°O]?\.?)?\s*[:\-–#]?\s*([0-9]{4,10})/i
-        },
-        {
-          label: 'Prefixo Nota Fiscal / NF',
-          regex: /(?:N\.?\s*F\.?(?:-?E)?|NOTA\s*FISCAL|NOTA)\s*(?:N[º°O]?\.?)?\s*[:\-–#]?\s*([0-9]{4,10})/i
-        },
-        {
-          label: 'Número após Nº',
-          regex: /(?:N[º°]\.?)\s*[:\-–]?\s*([0-9]{5,10})/i
-        }
-      ];
-
-      let bestMatch = null;
-      let ruleLabel = '';
-
-      for (const item of patterns) {
-        const match = normalized.match(item.regex);
-        if (match && match[1]) {
-          bestMatch = match[1].trim();
-          ruleLabel = item.label;
-          break;
-        }
-      }
-
-      // Extrai todos os blocos numéricos de 4 a 12 dígitos como fallback/candidatos
-      const allMatches = normalized.match(/\b\d{4,12}\b/g) || [];
-      const uniqueNumbers = [...new Set(allMatches)];
-
-      // Se nenhum prefixo bateu, pega o primeiro candidato numérico de 5 a 9 dígitos (padrão comum de NR)
-      if (!bestMatch && uniqueNumbers.length > 0) {
-        const likely = uniqueNumbers.find(n => n.length >= 5 && n.length <= 9) || uniqueNumbers[0];
-        bestMatch = likely;
-        ruleLabel = 'Sequência numérica detectada';
-      }
-
-      return { bestMatch, ruleLabel, allNumbers: uniqueNumbers };
-    }
-
-    function renderCandidateChips(numbers) {
-      const box = document.getElementById('ocr-candidates-box');
-      const list = document.getElementById('ocr-candidates-list');
-      list.innerHTML = '';
-
-      if (!numbers || numbers.length === 0) {
-        box.classList.add('hidden');
-        return;
-      }
-
-      box.classList.remove('hidden');
-      numbers.forEach(num => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:border-blue-500 hover:text-blue-700 text-xs font-mono font-bold text-slate-700 transition-colors';
-        btn.textContent = num;
-        btn.onclick = () => {
-          document.getElementById('nr-input').value = num;
-          showToast(`Número ${num} aplicado ao campo NR.`, 'info');
-        };
-        list.appendChild(btn);
-      });
-    }
-
-    function toggleRawOcrAccordion() {
-      const panel = document.getElementById('raw-ocr-panel');
-      const chevron = document.getElementById('accordion-chevron');
-      panel.classList.toggle('hidden');
-      chevron.classList.toggle('rotate-180');
-    }
-
-    // =========================================================================
-    // 6. SELETOR DE RUAS E ALOCAÇÃO DE NR
-    // =========================================================================
-    function renderStreetSelector() {
-      const grid = document.getElementById('street-selector-grid');
-      grid.innerHTML = '';
-
-      state.streets.forEach(street => {
-        const isSelected = street.id === state.selectedStreetId;
-        const count = state.records.filter(r => r.streetId === street.id).length;
-
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.onclick = () => {
-          state.selectedStreetId = street.id;
-          localStorage.setItem(STORAGE_KEYS.LAST_STREET, street.id);
-          renderStreetSelector();
-        };
-
-        btn.className = isSelected
-          ? 'p-3 rounded-xl border-2 border-blue-600 bg-blue-50/90 text-left transition-all shadow-2xs relative'
-          : 'p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-white hover:border-slate-300 text-left transition-all relative';
-
-        btn.innerHTML = `
-          <div class="flex items-center justify-between gap-1 mb-0.5">
-            <span class="font-extrabold text-sm ${isSelected ? 'text-blue-800' : 'text-slate-800'}">${escapeHtml(street.name)}</span>
-            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${isSelected ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-700'}">
-              ${count}
-            </span>
-          </div>
-          <p class="text-[11px] truncate ${isSelected ? 'text-blue-700 font-medium' : 'text-slate-500'}">
-            ${escapeHtml(street.desc || 'Endereço ativo')}
-          </p>
-        `;
-        grid.appendChild(btn);
-      });
-    }
-
-    function selectStatusChip(label) {
-      const input = document.getElementById('status-input');
-      input.value = label;
-      document.querySelectorAll('.chip-btn').forEach(btn => {
-        if (btn.textContent.trim() === label) {
-          btn.classList.add('bg-blue-600', 'text-white', 'border-blue-600');
-          btn.classList.remove('bg-slate-50', 'text-slate-700');
-        } else {
-          btn.classList.remove('bg-blue-600', 'text-white', 'border-blue-600');
-          btn.classList.add('bg-slate-50', 'text-slate-700');
-        }
-      });
-    }
-
-    function clearCurrentForm() {
-      document.getElementById('nr-input').value = '';
-      document.getElementById('status-input').value = '';
-      document.getElementById('nr-detection-hint').textContent = 'Pronto para nova leitura ou digitação.';
-      document.querySelectorAll('.chip-btn').forEach(btn => {
-        btn.classList.remove('bg-blue-600', 'text-white', 'border-blue-600');
-        btn.classList.add('bg-slate-50', 'text-slate-700');
-      });
-    }
-
-    function saveAllocation(event) {
-      event.preventDefault();
-
-      const nrRaw = document.getElementById('nr-input').value.trim().toUpperCase();
-      const statusRaw = document.getElementById('status-input').value.trim() || 'Normal / Conferido';
-
-      if (!nrRaw) {
-        showToast('Informe ou leia o número da NR antes de salvar.', 'warning');
-        document.getElementById('nr-input').focus();
-        return;
-      }
-
-      if (!state.selectedStreetId) {
-        showToast('Selecione uma rua de destino.', 'warning');
-        return;
-      }
-
-      const streetObj = state.streets.find(s => s.id === state.selectedStreetId);
-      const duplicate = state.records.find(r => r.nr === nrRaw);
-
-      const commitSave = () => {
-        const newRecord = {
-          id: 'REC_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
-          nr: nrRaw,
-          streetId: state.selectedStreetId,
-          streetName: streetObj ? streetObj.name : state.selectedStreetId,
-          status: statusRaw,
-          timestamp: new Date().toISOString()
-        };
-
-        state.records.unshift(newRecord);
-        persistRecords();
-        renderStreetSelector();
-        clearCurrentForm();
-        playBeep('success');
-        showToast(`NR ${nrRaw} endereçada na ${newRecord.streetName}!`, 'success');
       };
-
-      // Alerta amigável caso a NR já esteja cadastrada no estoque
-      if (duplicate) {
-        openConfirmModal({
-          title: 'NR já registrada no sistema',
-          message: `A NR <strong>${escapeHtml(nrRaw)}</strong> já consta na <strong>${escapeHtml(duplicate.streetName)}</strong>. Deseja registrar este volume mesmo assim (ex: volume adicional)?`,
-          confirmText: 'Sim, Adicionar Volume',
-          confirmClass: 'bg-blue-600 hover:bg-blue-700 text-white',
-          onConfirm: commitSave
-        });
-      } else {
-        commitSave();
-      }
+      img.src = URL.createObjectURL(file);
     }
 
-    // =========================================================================
-    // 7. MAPA DE RUAS & GERENCIAMENTO DE RUAS CUSTOMIZADAS
-    // =========================================================================
-    function renderStreetsMap() {
-      const grid = document.getElementById('streets-map-grid');
-      grid.innerHTML = '';
+    function renderCandidates(list) {
+      const container = el("candidatesList");
+      if (!list.length) {
+        container.innerHTML = '<span class="text-xs text-slate-500">Nenhum candidato encontrado</span>';
+        return;
+      }
+      container.innerHTML = "";
+      list.slice(0, 6).forEach((item) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-600 text-xs font-bold text-emerald-300 hover:text-white border border-slate-700 transition";
+        btn.textContent = item.digits;
+        btn.addEventListener("click", () => {
+          el("nfInput").value = item.digits;
+          drawPreviewWithHighlight(item);
+        });
+        container.appendChild(btn);
+      });
+    }
 
-      state.streets.forEach(street => {
-        const items = state.records.filter(r => r.streetId === street.id);
-        const count = items.length;
-        const hasItems = count > 0;
+    function renderStreets() {
+      if (!streets.includes(selectedStreet)) selectedStreet = streets[0];
+      el("selectedStreetLabel").value = selectedStreet;
 
-        const card = document.createElement('div');
-        card.onclick = () => openStreetDetailModal(street.id);
-        card.className = `cursor-pointer rounded-2xl border p-4 transition-all hover:shadow-md active:scale-[0.99] flex flex-col justify-between ${
-          hasItems
-            ? 'bg-white border-blue-200 hover:border-blue-400'
-            : 'bg-slate-50/80 border-slate-200 hover:bg-white'
+      const selectorGrid = el("streetSelectorGrid");
+      selectorGrid.innerHTML = "";
+      streets.forEach((streetName) => {
+        const count = records.filter((r) => r.rua === streetName).length;
+        const isSelected = streetName === selectedStreet;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `p-3 rounded-xl border text-left transition ${
+          isSelected
+            ? "bg-emerald-600/20 border-emerald-400 text-white"
+            : "bg-slate-950 border-slate-800 hover:border-slate-600 text-slate-200"
         }`;
+        btn.innerHTML = `<div class="font-bold text-sm">${streetName}</div><div class="text-xs text-slate-400">${count} NF(s)</div>`;
+        btn.addEventListener("click", () => {
+          selectedStreet = streetName;
+          renderStreets();
+        });
+        selectorGrid.appendChild(btn);
+      });
 
-        const previewNRs = items.slice(0, 3).map(i =>
-          `<span class="inline-block text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">NR ${escapeHtml(i.nr)}</span>`
-        ).join(' ');
-
-        const extraBadge = count > 3
-          ? `<span class="inline-block text-[11px] font-semibold px-1.5 py-0.5 text-blue-600">+${count - 3}</span>`
-          : '';
-
+      const mapGrid = el("streetsMapGrid");
+      mapGrid.innerHTML = "";
+      streets.forEach((streetName, idx) => {
+        const items = records.filter((r) => r.rua === streetName);
+        const card = document.createElement("div");
+        card.className = "bg-slate-950 border border-slate-800 rounded-xl p-4 flex flex-col justify-between gap-3";
         card.innerHTML = `
           <div>
-            <div class="flex items-start justify-between gap-2 mb-1">
-              <div>
-                <h3 class="font-extrabold text-base text-slate-900">${escapeHtml(street.name)}</h3>
-                <p class="text-xs text-slate-500">${escapeHtml(street.desc || 'Endereço de Devolução')}</p>
-              </div>
-              <span class="px-2.5 py-1 rounded-xl text-xs font-extrabold ${
-                hasItems ? 'bg-blue-600 text-white' : 'bg-slate-200 text-slate-600'
-              }">
-                ${count} ${count === 1 ? 'vol' : 'vols'}
-              </span>
+            <div class="flex items-center justify-between mb-2">
+              <span class="font-bold text-white">${streetName}</span>
+              <span class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">${items.length}</span>
             </div>
-
-            <div class="mt-3 min-h-[28px] flex flex-wrap gap-1 items-center">
-              ${hasItems ? previewNRs + extraBadge : '<span class="text-xs text-slate-400 italic">Rua vazia</span>'}
+            <div class="space-y-1.5 max-h-44 overflow-y-auto">
+              ${
+                items.length
+                  ? items
+                      .map(
+                        (it) => `
+                  <div class="flex items-center justify-between gap-2 bg-slate-900 border border-slate-800/80 rounded-lg px-2.5 py-1.5 text-xs">
+                    <div class="truncate">
+                      <span class="font-bold text-emerald-300">${it.nf}</span>
+                      ${it.observacao ? `<span class="text-slate-400 ml-1">• ${it.observacao}</span>` : ""}
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                      <button type="button" data-move-id="${it.id}" class="text-indigo-400 hover:text-indigo-300 font-semibold">Mover</button>
+                      <button type="button" data-remove-id="${it.id}" class="text-rose-400 hover:text-rose-300 font-semibold">Baixa</button>
+                    </div>
+                  </div>`
+                      )
+                      .join("")
+                  : '<div class="text-xs text-slate-600">Rua vazia</div>'
+              }
             </div>
           </div>
-
-          <div class="mt-4 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-blue-600">
-            <span>Abrir endereço</span>
-            <i data-lucide="arrow-right" class="w-4 h-4"></i>
-          </div>
+          <button type="button" data-rename-idx="${idx}" class="text-xs text-slate-400 hover:text-white text-left">Renomear rua</button>
         `;
-        grid.appendChild(card);
+        mapGrid.appendChild(card);
       });
 
-      lucide.createIcons({ nodes: [grid] });
-    }
+      mapGrid.querySelectorAll("[data-move-id]").forEach((btn) => {
+        btn.addEventListener("click", () => moveRecord(btn.getAttribute("data-move-id")));
+      });
 
-    function openStreetDetailModal(streetId) {
-      const street = state.streets.find(s => s.id === streetId);
-      if (!street) return;
+      mapGrid.querySelectorAll("[data-remove-id]").forEach((btn) => {
+        btn.addEventListener("click", () => removeRecord(btn.getAttribute("data-remove-id")));
+      });
 
-      const items = state.records.filter(r => r.streetId === streetId);
-      const modalBackdrop = document.getElementById('modal-backdrop');
-      const modalContent = document.getElementById('modal-content');
-
-      const otherStreetsOptions = state.streets
-        .filter(s => s.id !== streetId)
-        .map(s => `<option value="${s.id}">${escapeHtml(s.name)} (${escapeHtml(s.desc || '')})</option>`)
-        .join('');
-
-      const listHtml = items.length === 0
-        ? `<div class="text-center py-10 text-slate-400">
-            <i data-lucide="package-open" class="w-10 h-10 mx-auto mb-2 opacity-60"></i>
-            <p class="text-sm font-medium">Nenhuma NR alocada nesta rua no momento.</p>
-          </div>`
-        : items.map(item => `
-            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div>
-                <div class="flex items-center gap-2">
-                  <span class="font-mono font-extrabold text-sm text-slate-900">NR ${escapeHtml(item.nr)}</span>
-                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
-                    ${escapeHtml(item.status)}
-                  </span>
-                </div>
-                <span class="text-[11px] text-slate-400 block mt-0.5">${formatDateBR(item.timestamp)}</span>
-              </div>
-
-              <div class="flex items-center gap-1.5 self-end sm:self-center">
-                ${otherStreetsOptions ? `
-                  <select onchange="moveRecordToStreet('${item.id}', this.value)"
-                    class="text-xs font-semibold bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-slate-700 outline-none focus:border-blue-500">
-                    <option value="">Mover para...</option>
-                    ${otherStreetsOptions}
-                  </select>
-                ` : ''}
-                <button type="button" onclick="deleteRecord('${item.id}', '${streetId}')"
-                  title="Dar baixa / Excluir"
-                  class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1">
-                  <i data-lucide="check" class="w-3.5 h-3.5"></i> Baixa
-                </button>
-              </div>
-            </div>
-          `).join('');
-
-      modalContent.innerHTML = `
-        <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-          <div>
-            <h3 class="font-extrabold text-base text-slate-900">${escapeHtml(street.name)} &mdash; ${items.length} ${items.length === 1 ? 'volume' : 'volumes'}</h3>
-            <p class="text-xs text-slate-500">${escapeHtml(street.desc || 'Detalhes do endereço')}</p>
-          </div>
-          <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200">
-            <i data-lucide="x" class="w-5 h-5"></i>
-          </button>
-        </div>
-        <div class="p-4 overflow-y-auto space-y-2.5 flex-1">
-          ${listHtml}
-        </div>
-        <div class="p-3.5 border-t border-slate-200 bg-slate-50 flex justify-between items-center">
-          <button type="button" onclick="quickSelectStreetAndScan('${street.id}')"
-            class="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1">
-            <i data-lucide="plus" class="w-4 h-4"></i> Escanear para esta rua
-          </button>
-          <button type="button" onclick="closeModal()"
-            class="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-semibold">
-            Fechar
-          </button>
-        </div>
-      `;
-
-      modalBackdrop.classList.remove('hidden');
-      modalBackdrop.classList.add('flex');
-      lucide.createIcons({ nodes: [modalContent] });
-    }
-
-    function quickSelectStreetAndScan(streetId) {
-      state.selectedStreetId = streetId;
-      localStorage.setItem(STORAGE_KEYS.LAST_STREET, streetId);
-      closeModal();
-      renderStreetSelector();
-      switchTab('scan');
-    }
-
-    function moveRecordToStreet(recordId, targetStreetId) {
-      if (!targetStreetId) return;
-      const rec = state.records.find(r => r.id === recordId);
-      const targetStreet = state.streets.find(s => s.id === targetStreetId);
-      if (!rec || !targetStreet) return;
-
-      const previousStreetId = rec.streetId;
-      rec.streetId = targetStreet.id;
-      rec.streetName = targetStreet.name;
-      persistRecords();
-      renderStreetSelector();
-      renderStreetsMap();
-      openStreetDetailModal(previousStreetId);
-      showToast(`NR ${rec.nr} movida para ${targetStreet.name}.`, 'info');
-    }
-
-    function deleteRecord(recordId, reopenStreetId = null) {
-      const idx = state.records.findIndex(r => r.id === recordId);
-      if (idx === -1) return;
-      const removed = state.records[idx];
-      state.records.splice(idx, 1);
-      persistRecords();
-      renderStreetSelector();
-
-      if (state.currentTab === 'map') renderStreetsMap();
-      if (state.currentTab === 'history') renderHistoryTable();
-      if (reopenStreetId) openStreetDetailModal(reopenStreetId);
-
-      showToast(`Baixa realizada para NR ${removed.nr}.`, 'success');
-    }
-
-    // Modal para adicionar/editar/remover Ruas ou Posições
-    function openManageStreetsModal() {
-      const modalBackdrop = document.getElementById('modal-backdrop');
-      const modalContent = document.getElementById('modal-content');
-
-      const streetsRows = state.streets.map((s, idx) => `
-        <div class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-          <div class="flex-1 grid grid-cols-2 gap-2">
-            <input type="text" value="${escapeHtml(s.name)}" onchange="updateStreetField(${idx}, 'name', this.value)"
-              placeholder="Nome (ex: Rua 01)"
-              class="px-2.5 py-1.5 text-xs font-bold bg-white border border-slate-300 rounded-lg outline-none focus:border-blue-500" />
-            <input type="text" value="${escapeHtml(s.desc || '')}" onchange="updateStreetField(${idx}, 'desc', this.value)"
-              placeholder="Descrição / Posição"
-              class="px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg outline-none focus:border-blue-500" />
-          </div>
-          <button type="button" onclick="removeStreet(${idx})" title="Remover rua"
-            class="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg">
-            <i data-lucide="trash-2" class="w-4 h-4"></i>
-          </button>
-        </div>
-      `).join('');
-
-      modalContent.innerHTML = `
-        <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-          <div>
-            <h3 class="font-extrabold text-base text-slate-900">Configurar Ruas / Posições</h3>
-            <p class="text-xs text-slate-500">Personalize os nomes (ex: Rua 01, R01-P01) ou adicione novos endereços.</p>
-          </div>
-          <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700">
-            <i data-lucide="x" class="w-5 h-5"></i>
-          </button>
-        </div>
-        <div class="p-4 overflow-y-auto space-y-2.5 flex-1">
-          ${streetsRows}
-          <button type="button" onclick="addNewStreet()"
-            class="w-full py-2.5 rounded-xl border-2 border-dashed border-blue-300 text-blue-700 hover:bg-blue-50 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors">
-            <i data-lucide="plus" class="w-4 h-4"></i> Adicionar Nova Rua / Posição
-          </button>
-        </div>
-        <div class="p-3.5 border-t border-slate-200 bg-slate-50 flex justify-between items-center">
-          <button type="button" onclick="resetDefaultStreets()" class="text-xs font-semibold text-slate-500 hover:text-slate-800">
-            Restaurar padrão (Rua 01 a 09)
-          </button>
-          <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">
-            Concluir
-          </button>
-        </div>
-      `;
-
-      modalBackdrop.classList.remove('hidden');
-      modalBackdrop.classList.add('flex');
-      lucide.createIcons({ nodes: [modalContent] });
-    }
-
-    function updateStreetField(index, field, value) {
-      if (!state.streets[index]) return;
-      const trimmed = value.trim();
-      if (field === 'name' && !trimmed) return;
-      state.streets[index][field] = trimmed;
-
-      // Atualiza nome da rua nos registros existentes caso renomeada
-      if (field === 'name') {
-        const streetId = state.streets[index].id;
-        state.records.forEach(r => {
-          if (r.streetId === streetId) r.streetName = trimmed;
+      mapGrid.querySelectorAll("[data-rename-idx]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const i = Number(btn.getAttribute("data-rename-idx"));
+          const novo = prompt("Novo nome para a rua:", streets[i]);
+          if (novo && novo.trim()) {
+            const antigo = streets[i];
+            streets[i] = novo.trim();
+            records.forEach((r) => {
+              if (r.rua === antigo) r.rua = streets[i];
+            });
+            if (selectedStreet === antigo) selectedStreet = streets[i];
+            saveState();
+            renderAll();
+          }
         });
-        persistRecords();
-      }
-      persistStreets();
-      renderStreetSelector();
-      if (state.currentTab === 'map') renderStreetsMap();
-    }
-
-    function addNewStreet() {
-      const nextNum = String(state.streets.length + 1).padStart(2, '0');
-      const newId = 'R_' + Date.now().toString(36).toUpperCase();
-      state.streets.push({
-        id: newId,
-        name: `Rua ${nextNum}`,
-        desc: 'Novo Endereço'
-      });
-      persistStreets();
-      renderStreetSelector();
-      if (state.currentTab === 'map') renderStreetsMap();
-      openManageStreetsModal();
-    }
-
-    function removeStreet(index) {
-      if (state.streets.length <= 1) {
-        showToast('É necessário manter pelo menos 1 rua ativa.', 'warning');
-        return;
-      }
-      const street = state.streets[index];
-      const hasItems = state.records.some(r => r.streetId === street.id);
-      if (hasItems) {
-        showToast(`Não é possível excluir "${street.name}" pois existem NRs alocadas nela.`, 'warning');
-        return;
-      }
-      state.streets.splice(index, 1);
-      if (state.selectedStreetId === street.id) {
-        state.selectedStreetId = state.streets[0].id;
-      }
-      persistStreets();
-      renderStreetSelector();
-      if (state.currentTab === 'map') renderStreetsMap();
-      openManageStreetsModal();
-    }
-
-    function resetDefaultStreets() {
-      state.streets = [...DEFAULT_STREETS];
-      state.selectedStreetId = state.streets[0].id;
-      persistStreets();
-      renderStreetSelector();
-      if (state.currentTab === 'map') renderStreetsMap();
-      openManageStreetsModal();
-      showToast('Ruas padrão (01 a 09) restauradas.', 'info');
-    }
-
-    // =========================================================================
-    // 8. HISTÓRICO, PESQUISA, EDIÇÃO E EXPORTAÇÃO CSV
-    // =========================================================================
-    function populateHistoryStreetFilter() {
-      const select = document.getElementById('history-street-filter');
-      const currentVal = select.value;
-      select.innerHTML = '<option value="ALL">Todas as Ruas</option>';
-      state.streets.forEach(s => {
-        const opt = document.createElement('option');
-        opt.value = s.id;
-        opt.textContent = s.name;
-        select.appendChild(opt);
-      });
-      if ([...select.options].some(o => o.value === currentVal)) {
-        select.value = currentVal;
-      }
-    }
-
-    function renderHistoryTable() {
-      const tbody = document.getElementById('history-table-body');
-      const query = (document.getElementById('history-search').value || '').trim().toLowerCase();
-      const streetFilter = document.getElementById('history-street-filter').value;
-
-      const filtered = state.records.filter(rec => {
-        const matchesStreet = streetFilter === 'ALL' || rec.streetId === streetFilter;
-        const matchesQuery = !query ||
-          rec.nr.toLowerCase().includes(query) ||
-          rec.streetName.toLowerCase().includes(query) ||
-          (rec.status || '').toLowerCase().includes(query);
-        return matchesStreet && matchesQuery;
       });
 
-      if (filtered.length === 0) {
-        tbody.innerHTML = `
-          <tr>
-            <td colspan="5" class="py-10 px-4 text-center text-slate-400 text-sm">
-              Nenhum registro encontrado para os filtros atuais.
-            </td>
-          </tr>
-        `;
+      el("totalVolumesBadge").textContent = `${records.length} volume(s) endereçado(s)`;
+    }
+
+    function renderHistory() {
+      const term = (el("searchHistoryInput").value || "").trim().toLowerCase();
+      const tbody = el("historyTableBody");
+      const filtered = records.filter(
+        (r) =>
+          !term ||
+          String(r.nf).toLowerCase().includes(term) ||
+          String(r.rua).toLowerCase().includes(term) ||
+          String(r.observacao || "").toLowerCase().includes(term)
+      );
+
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-500">Nenhum registro encontrado.</td></tr>';
         return;
       }
 
-      tbody.innerHTML = filtered.map(rec => `
-        <tr class="hover:bg-slate-50/90 transition-colors">
-          <td class="py-3 px-3.5 font-mono font-extrabold text-slate-900 whitespace-nowrap">
-            NR ${escapeHtml(rec.nr)}
+      tbody.innerHTML = filtered
+        .map(
+          (r) => `
+        <tr>
+          <td class="py-2.5 px-3 font-bold text-emerald-300">${r.nf}</td>
+          <td class="py-2.5 px-3 text-white">${r.rua}</td>
+          <td class="py-2.5 px-3 text-slate-300">${r.observacao || "-"}</td>
+          <td class="py-2.5 px-3 text-xs">${r.syncStatus === "synced" ? '<span class="text-emerald-400">Sheets OK</span>' : r.syncStatus === "pending" ? '<span class="text-amber-400">Pendente</span>' : '<span class="text-slate-400">Local</span>'}</td>
+          <td class="py-2.5 px-3 text-right space-x-2">
+            <button type="button" data-move="${r.id}" class="text-indigo-400 hover:text-indigo-300 text-xs font-semibold">Mover</button>
+            <button type="button" data-del="${r.id}" class="text-rose-400 hover:text-rose-300 text-xs font-semibold">Excluir</button>
           </td>
-          <td class="py-3 px-3.5 whitespace-nowrap">
-            <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
-              ${escapeHtml(rec.streetName)}
-            </span>
-          </td>
-          <td class="py-3 px-3.5 text-xs text-slate-600 max-w-[200px] truncate">
-            ${escapeHtml(rec.status || '-')}
-          </td>
-          <td class="py-3 px-3.5 text-xs text-slate-500 whitespace-nowrap">
-            ${formatDateBR(rec.timestamp)}
-          </td>
-          <td class="py-3 px-3.5 text-right whitespace-nowrap">
-            <div class="inline-flex items-center gap-1">
-              <button type="button" onclick="openEditRecordModal('${rec.id}')" title="Editar registro"
-                class="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50">
-                <i data-lucide="pencil" class="w-4 h-4"></i>
-              </button>
-              <button type="button" onclick="deleteRecord('${rec.id}')" title="Excluir / Dar Baixa"
-                class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50">
-                <i data-lucide="trash-2" class="w-4 h-4"></i>
-              </button>
-            </div>
-          </td>
-        </tr>
-      `).join('');
+        </tr>`
+        )
+        .join("");
 
-      lucide.createIcons({ nodes: [tbody] });
-    }
+      tbody.querySelectorAll("[data-move]").forEach((btn) => {
+        btn.addEventListener("click", () => moveRecord(btn.getAttribute("data-move")));
+      });
 
-    function openEditRecordModal(recordId) {
-      const rec = state.records.find(r => r.id === recordId);
-      if (!rec) return;
-
-      const modalBackdrop = document.getElementById('modal-backdrop');
-      const modalContent = document.getElementById('modal-content');
-
-      const streetOptions = state.streets.map(s =>
-        `<option value="${s.id}" ${s.id === rec.streetId ? 'selected' : ''}>${escapeHtml(s.name)} (${escapeHtml(s.desc || '')})</option>`
-      ).join('');
-
-      modalContent.innerHTML = `
-        <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-          <h3 class="font-extrabold text-base text-slate-900">Editar Endereçamento</h3>
-          <button type="button" onclick="closeModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700">
-            <i data-lucide="x" class="w-5 h-5"></i>
-          </button>
-        </div>
-        <form onsubmit="saveEditedRecord(event, '${rec.id}')" class="p-4 space-y-4">
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Número da NR</label>
-            <input id="edit-nr-input" type="text" required value="${escapeHtml(rec.nr)}"
-              class="w-full px-3.5 py-2.5 font-mono font-bold text-base bg-slate-50 border border-slate-300 rounded-xl outline-none focus:border-blue-600" />
-          </div>
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Rua de Destino</label>
-            <select id="edit-street-select"
-              class="w-full px-3.5 py-2.5 text-sm font-semibold bg-slate-50 border border-slate-300 rounded-xl outline-none focus:border-blue-600">
-              ${streetOptions}
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Status / Observação</label>
-            <input id="edit-status-input" type="text" value="${escapeHtml(rec.status || '')}"
-              class="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-300 rounded-xl outline-none focus:border-blue-600" />
-          </div>
-          <div class="pt-2 flex justify-end gap-2">
-            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Cancelar</button>
-            <button type="submit" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold">Salvar Alterações</button>
-          </div>
-        </form>
-      `;
-
-      modalBackdrop.classList.remove('hidden');
-      modalBackdrop.classList.add('flex');
-      lucide.createIcons({ nodes: [modalContent] });
-    }
-
-    function saveEditedRecord(event, recordId) {
-      event.preventDefault();
-      const rec = state.records.find(r => r.id === recordId);
-      if (!rec) return;
-
-      const newNr = document.getElementById('edit-nr-input').value.trim().toUpperCase();
-      const newStreetId = document.getElementById('edit-street-select').value;
-      const newStatus = document.getElementById('edit-status-input').value.trim() || 'Normal / Conferido';
-      const streetObj = state.streets.find(s => s.id === newStreetId);
-
-      if (!newNr) return;
-
-      rec.nr = newNr;
-      rec.streetId = newStreetId;
-      rec.streetName = streetObj ? streetObj.name : newStreetId;
-      rec.status = newStatus;
-
-      persistRecords();
-      renderStreetSelector();
-      renderHistoryTable();
-      closeModal();
-      showToast(`NR ${newNr} atualizada com sucesso.`, 'success');
-    }
-
-    function exportToCSV() {
-      if (state.records.length === 0) {
-        showToast('Não há registros para exportar.', 'warning');
-        return;
-      }
-
-      // BOM UTF-8 + separador ponto e vírgula (padrão Excel PT-BR)
-      const headers = ['Numero_NR', 'Rua_Enderecamento', 'Status_Observacao', 'Data_Hora'];
-      const rows = state.records.map(r => [
-        `"${(r.nr || '').replace(/"/g, '""')}"`,
-        `"${(r.streetName || '').replace(/"/g, '""')}"`,
-        `"${(r.status || '').replace(/"/g, '""')}"`,
-        `"${formatDateBR(r.timestamp)}"`
-      ].join(';'));
-
-      const csvContent = '\uFEFF' + [headers.join(';'), ...rows].join('\r\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-
-      const link = document.createElement('a');
-      const dateTag = new Date().toISOString().slice(0, 10);
-      link.href = url;
-      link.setAttribute('download', `enderecamento_devolucao_${dateTag}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      showToast('Planilha CSV exportada com sucesso!', 'success');
-    }
-
-    function confirmClearAllData() {
-      if (state.records.length === 0) {
-        showToast('O histórico já está vazio.', 'info');
-        return;
-      }
-
-      openConfirmModal({
-        title: 'Limpar todo o histórico?',
-        message: `Esta ação removerá permanentemente todos os <strong>${state.records.length} registros</strong> salvos neste dispositivo. Recomendamos exportar o CSV antes.`,
-        confirmText: 'Sim, Apagar Tudo',
-        confirmClass: 'bg-rose-600 hover:bg-rose-700 text-white',
-        onConfirm: () => {
-          state.records = [];
-          persistRecords();
-          renderStreetSelector();
-          renderHistoryTable();
-          showToast('Todos os registros foram removidos.', 'info');
-        }
+      tbody.querySelectorAll("[data-del]").forEach((btn) => {
+        btn.addEventListener("click", () => removeRecord(btn.getAttribute("data-del")));
       });
     }
 
-    // =========================================================================
-    // 9. UTILITÁRIOS DE MODAL E FORMATAÇÃO
-    // =========================================================================
-    function openConfirmModal({ title, message, confirmText, confirmClass, onConfirm }) {
-      const modalBackdrop = document.getElementById('modal-backdrop');
-      const modalContent = document.getElementById('modal-content');
+    async function moveRecord(id) {
+      const target = records.find((r) => r.id === id);
+      if (!target) return;
+      const lista = streets.map((s, idx) => `${idx + 1} - ${s}`).join("\n");
+      const escolha = prompt(`Mover NF ${target.nf} (atual: ${target.rua}) para qual rua?\nDigite o número (1 a 9) ou o nome:\n\n${lista}`);
+      if (!escolha) return;
+      const num = Number(escolha.trim());
+      let novaRua = null;
+      if (!isNaN(num) && num >= 1 && num <= streets.length) {
+        novaRua = streets[num - 1];
+      } else {
+        novaRua = streets.find((s) => s.toLowerCase() === escolha.trim().toLowerCase());
+      }
+      if (!novaRua) {
+        alert("Rua inválida.");
+        return;
+      }
+      target.rua = novaRua;
+      target.syncStatus = await sendToSheets({
+        action: "move",
+        nf: target.nf,
+        rua: target.rua,
+        observacao: target.observacao
+      });
+      saveState();
+      renderAll();
+    }
 
-      modalContent.innerHTML = `
-        <div class="p-5 space-y-4">
-          <h3 class="font-extrabold text-base text-slate-900">${title}</h3>
-          <p class="text-sm text-slate-600 leading-relaxed">${message}</p>
-          <div class="pt-2 flex justify-end gap-2">
-            <button type="button" onclick="closeModal()"
-              class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
-              Cancelar
-            </button>
-            <button type="button" id="modal-confirm-btn"
-              class="px-4 py-2.5 rounded-xl text-xs font-bold ${confirmClass}">
-              ${confirmText}
-            </button>
-          </div>
-        </div>
-      `;
+    async function removeRecord(id) {
+      const target = records.find((r) => r.id === id);
+      records = records.filter((r) => r.id !== id);
+      saveState();
+      renderAll();
+      if (target && sheetsUrl) {
+        await sendToSheets({ action: "delete", nf: target.nf });
+      }
+    }
 
-      document.getElementById('modal-confirm-btn').onclick = () => {
-        closeModal();
-        if (typeof onConfirm === 'function') onConfirm();
+    function renderAll() {
+      renderStreets();
+      renderHistory();
+      updateSyncStatus();
+    }
+
+    el("btnSaveAddress").addEventListener("click", async () => {
+      const nf = el("nfInput").value.trim();
+      const observacao = el("obsInput").value.trim();
+      if (!nf) {
+        alert("Informe ou leia o número da NF antes de salvar.");
+        el("nfInput").focus();
+        return;
+      }
+
+      const status = await sendToSheets({ nf, rua: selectedStreet, observacao });
+      const newRec = {
+        id: String(Date.now()) + "_" + Math.random().toString(36).slice(2, 6),
+        nf,
+        rua: selectedStreet,
+        observacao,
+        syncStatus: status,
+        createdAt: new Date().toISOString()
       };
+      records.unshift(newRec);
+      saveState();
+      el("nfInput").value = "";
+      el("obsInput").value = "";
+      renderAll();
+    });
 
-      modalBackdrop.classList.remove('hidden');
-      modalBackdrop.classList.add('flex');
-    }
-
-    function closeModal() {
-      const modalBackdrop = document.getElementById('modal-backdrop');
-      modalBackdrop.classList.add('hidden');
-      modalBackdrop.classList.remove('flex');
-    }
-
-    function formatDateBR(isoString) {
-      try {
-        const d = new Date(isoString);
-        return d.toLocaleString('pt-BR', {
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit'
-        });
-      } catch {
-        return isoString;
+    el("btnToggleBoldFilter").addEventListener("click", () => {
+      boldFilterActive = !boldFilterActive;
+      const btn = el("btnToggleBoldFilter");
+      if (boldFilterActive) {
+        btn.textContent = "Filtro Negrito: ATIVO";
+        btn.className = "px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+      } else {
+        btn.textContent = "Filtro Negrito: LIVRE";
+        btn.className = "px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700";
       }
-    }
-
-    function escapeHtml(str) {
-      return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-    }
-
-    // Fecha modal ao clicar fora da caixa
-    document.getElementById('modal-backdrop').addEventListener('click', (e) => {
-      if (e.target.id === 'modal-backdrop') closeModal();
+      if (lastOcrWords.length) renderCandidates(lastOcrWords);
     });
 
-    // =========================================================================
-    // 10. INICIALIZAÇÃO DA APLICAÇÃO
-    // =========================================================================
-    window.addEventListener('DOMContentLoaded', () => {
-      loadState();
-      updateHeaderCounter();
-      renderStreetSelector();
-      lucide.createIcons();
+    document.querySelectorAll(".obs-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const val = chip.getAttribute("data-obs");
+        const cur = el("obsInput").value.trim();
+        el("obsInput").value = cur ? `${cur}, ${val}` : val;
+      });
     });
+
+    el("cameraCaptureInput").addEventListener("change", (e) => {
+      if (e.target.files && e.target.files[0]) runOcrOnImage(e.target.files[0]);
+    });
+
+    el("galleryInput").addEventListener("change", (e) => {
+      if (e.target.files && e.target.files[0]) runOcrOnImage(e.target.files[0]);
+    });
+
+    el("btnOpenSheets").addEventListener("click", () => {
+      el("sheetsUrlInput").value = sheetsUrl;
+      el("sheetsPanel").classList.toggle("hidden");
+    });
+
+    el("btnCloseSheets").addEventListener("click", () => el("sheetsPanel").classList.add("hidden"));
+
+    el("btnSaveSheetsUrl").addEventListener("click", () => {
+      sheetsUrl = el("sheetsUrlInput").value.trim();
+      localStorage.setItem(STORAGE_KEYS.SHEETS_URL, sheetsUrl);
+      updateSyncStatus();
+      alert("Configuração do Google Sheets salva!");
+    });
+
+    el("btnRetryQueue").addEventListener("click", async () => {
+      for (const r of records) {
+        if (r.syncStatus === "pending") {
+          r.syncStatus = await sendToSheets({ nf: r.nf, rua: r.rua, observacao: r.observacao });
+        }
+      }
+      saveState();
+      renderAll();
+    });
+
+    el("btnResetStreets").addEventListener("click", () => {
+      if (confirm("Restaurar as 9 ruas padrão (Rua 01 a Rua 09)?")) {
+        streets = [...DEFAULT_STREETS];
+        selectedStreet = streets[0];
+        saveState();
+        renderAll();
+      }
+    });
+
+    el("btnExportCsv").addEventListener("click", () => {
+      const lines = ["NF,RUA,OBSERVACAO"];
+      records.forEach((r) => {
+        const esc = (v) => `"${String(v || "").replace(/"/g, '""')}"`;
+        lines.push(`${esc(r.nf)},${esc(r.rua)},${esc(r.observacao)}`);
+      });
+      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "enderecamento_devolucao_9ruas.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    el("searchHistoryInput").addEventListener("input", renderHistory);
+
+    renderAll();
   </script>
 </body>
 </html>
