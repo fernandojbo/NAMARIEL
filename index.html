@@ -21,7 +21,7 @@
           <span>9 Ruas de Devolução</span>
         </div>
         <h1 class="text-2xl font-bold text-white">Endereçamento de Devolução — NF via OCR</h1>
-        <p class="text-sm text-slate-400">Toque direto no número da NF na imagem ou use a leitura automática, enderece nas Ruas 01 a 09 e sincronize com o Google Sheets.</p>
+        <p class="text-sm text-slate-400">Toque direto no número da NF na imagem ou use a leitura automática, enderece nas Ruas 01 a 09 e envie apenas o número da rua ao Google Sheets.</p>
       </div>
 
       <div class="flex flex-wrap gap-2">
@@ -209,6 +209,11 @@
 
     const el = (id) => document.getElementById(id);
 
+    function extractStreetNumber(streetName) {
+      const match = String(streetName || "").match(/\d+/);
+      return match ? String(Number(match[0])) : String(streetName || "").trim();
+    }
+
     function saveState() {
       localStorage.setItem(STORAGE_KEYS.STREETS, JSON.stringify(streets));
       localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(records));
@@ -237,12 +242,16 @@
         el("sheetsDiagnosticText").textContent = "A URL deve terminar em /exec (App da Web), não em /dev ou /library.";
         return "pending";
       }
+      const normalizedPayload = {
+        ...payload,
+        rua: payload.rua !== undefined ? extractStreetNumber(payload.rua) : undefined
+      };
       try {
         await fetch(cleanUrl, {
           method: "POST",
           mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify(payload)
+          body: JSON.stringify(normalizedPayload)
         });
         return "synced";
       } catch (e) {
@@ -765,8 +774,9 @@
     el("btnExportCsv").addEventListener("click", () => {
       const lines = ["NF,RUA,OBSERVACAO"];
       records.forEach((r) => {
+        const ruaNum = extractStreetNumber(r.rua);
         const esc = (v) => `"${String(v || "").replace(/"/g, '""')}"`;
-        lines.push(`${esc(r.nf)},${esc(r.rua)},${esc(r.observacao)}`);
+        lines.push(`${esc(r.nf)},${esc(ruaNum)},${esc(r.observacao)}`);
       });
       const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
