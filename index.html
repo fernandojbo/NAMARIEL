@@ -16,12 +16,12 @@
     <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-900 border border-slate-800 rounded-2xl p-5">
       <div>
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-2">
-          <span>Mira Verde Fixa OCR</span>
+          <span>Câmera + Mira Verde Fixa</span>
           <span>•</span>
           <span>9 Ruas de Devolução</span>
         </div>
         <h1 class="text-2xl font-bold text-white">Endereçamento de Devolução — NF via OCR</h1>
-        <p class="text-sm text-slate-400">Alinhe o número da NF dentro da mira verde fixa, leia apenas o interior da área, enderece nas Ruas 01 a 09 e envie ao Google Sheets.</p>
+        <p class="text-sm text-slate-400">Alinhe a NF na mira verde da câmera, tire a foto para ler apenas o interior da área verde, enderece nas Ruas 01 a 09 e envie ao Google Sheets.</p>
       </div>
 
       <div class="flex flex-wrap gap-2">
@@ -64,52 +64,63 @@
       <!-- Captura & OCR -->
       <section class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <h2 class="text-lg font-bold text-white">1. Leitura da Etiqueta (OCR)</h2>
+          <h2 class="text-lg font-bold text-white">1. Câmera e Leitura (OCR)</h2>
           <div class="flex items-center gap-1.5">
+            <button id="btnToggleLiveCamera" type="button" class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+              Abrir Câmera
+            </button>
             <button id="btnRotate90" type="button" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
               Girar 90°
-            </button>
-            <button id="btnToggleBoldFilter" type="button" class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-              Filtro Negrito: ATIVO
             </button>
           </div>
         </div>
 
         <div class="grid grid-cols-2 gap-2.5">
-          <label class="cursor-pointer flex items-center justify-center gap-2 px-3 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold text-center transition">
-            <span>Tirar Foto (Câmera)</span>
-            <input id="cameraCaptureInput" type="file" accept="image/*" capture="environment" class="hidden" />
-          </label>
+          <button id="btnSnapPhoto" type="button" class="flex items-center justify-center gap-2 px-3 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold text-center transition">
+            <span>Tirar Foto (Mira Verde)</span>
+          </button>
           <label class="cursor-pointer flex items-center justify-center gap-2 px-3 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold border border-slate-700 text-center transition">
-            <span>Enviar Foto / Galeria</span>
-            <input id="galleryInput" type="file" accept="image/*" class="hidden" />
+            <span>Foto / Galeria</span>
+            <input id="galleryInput" type="file" accept="image/*" capture="environment" class="hidden" />
           </label>
         </div>
 
-        <!-- Barra da Mira Verde Fixa -->
-        <div class="bg-slate-950/90 border border-emerald-500/30 rounded-xl p-3 flex items-center justify-between gap-2 flex-wrap">
-          <div>
-            <span class="text-xs font-semibold text-emerald-300 block">Mira Verde Fixa (Centro)</span>
-            <span class="text-[11px] text-slate-400">Deixe o número da NF dentro da área verde e clique em ler.</span>
+        <!-- Visor da Câmera ao Vivo com Mira Verde Fixa -->
+        <div id="liveCameraBox" class="relative bg-slate-950 border border-emerald-500/40 rounded-xl overflow-hidden min-h-[240px] flex items-center justify-center">
+          <video id="cameraVideo" autoplay playsinline muted class="w-full max-h-[340px] object-cover"></video>
+
+          <!-- Overlay da Mira Verde Fixa na Câmera -->
+          <div class="pointer-events-none absolute inset-0 flex flex-col">
+            <div class="flex-1 bg-slate-950/45"></div>
+            <div class="flex items-stretch">
+              <div class="w-[24%] bg-slate-950/45"></div>
+              <div class="relative w-[52%] h-20 border-2 border-emerald-400 rounded-md shadow-[0_0_0_9999px_rgba(2,6,23,0.2)]">
+                <span class="absolute -top-5 left-1 text-[11px] font-bold text-emerald-300 bg-slate-950/80 px-1.5 py-0.5 rounded">
+                  MIRA NF
+                </span>
+              </div>
+              <div class="w-[24%] bg-slate-950/45"></div>
+            </div>
+            <div class="flex-1 bg-slate-950/45"></div>
           </div>
-          <button id="btnReadMarkedArea" type="button" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">
-            Ler Mira Verde
+        </div>
+
+        <!-- Visor da Foto Capturada (com Mira Verde Fixa + Clique para Ler) -->
+        <div id="capturedPhotoBox" class="hidden relative bg-slate-950 border border-slate-800 rounded-xl overflow-hidden min-h-[240px] flex items-center justify-center select-none">
+          <canvas id="previewCanvas" class="max-w-full max-h-[340px] cursor-pointer touch-none"></canvas>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div id="ocrStatus" class="text-xs text-slate-400">Clique em 'Tirar Foto (Mira Verde)' para capturar dentro da área verde.</div>
+          <button id="btnReadMarkedArea" type="button" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-xs font-semibold transition">
+            Ler Mira Verde Agora
           </button>
         </div>
 
-        <div class="relative bg-slate-950 border border-slate-800 rounded-xl overflow-hidden min-h-[240px] flex items-center justify-center select-none">
-          <canvas id="previewCanvas" class="max-w-full max-h-[360px] hidden cursor-pointer touch-none"></canvas>
-          <div id="emptyPreview" class="text-center p-6 text-slate-500 text-sm">
-            Tire uma foto ou envie uma etiqueta. O número da NF ficará alinhado na <strong class="text-emerald-300">mira verde fixa</strong> no centro da imagem.
-          </div>
-        </div>
-
-        <div id="ocrStatus" class="text-xs text-slate-400">Aguardando imagem da etiqueta...</div>
-
         <div>
-          <span class="text-xs font-semibold text-slate-400 block mb-1.5">Números detectados (toque para escolher):</span>
+          <span class="text-xs font-semibold text-slate-400 block mb-1.5">Números detectados na mira (toque para escolher):</span>
           <div id="candidatesList" class="flex flex-wrap gap-2">
-            <span class="text-xs text-slate-500">Nenhum candidato ainda</span>
+            <span class="text-xs text-slate-500">Nenhum número lido ainda</span>
           </div>
         </div>
       </section>
@@ -211,16 +222,14 @@
     let records = JSON.parse(localStorage.getItem(STORAGE_KEYS.RECORDS) || "[]");
     let sheetsUrl = (localStorage.getItem(STORAGE_KEYS.SHEETS_URL) || "").trim();
     let selectedStreet = streets[0];
-    let boldFilterActive = true;
-    let currentRotationDeg = -90;
+    let currentRotationDeg = 0;
     let lastImageSource = null;
     let lastRotatedCanvas = null;
-    let lastOcrWords = [];
+    let mediaStream = null;
     let isReadingArea = false;
 
-    // Mira verde fixa centralizada (0.0 a 1.0)
-    const FIXED_GREEN_AIM = Object.freeze({ cx: 0.5, cy: 0.5, w: 0.36, h: 0.16 });
-    let lastHighlightRect = null;
+    // Mira verde fixa centralizada (52% largura x 24% altura)
+    const FIXED_GREEN_AIM = Object.freeze({ cx: 0.5, cy: 0.5, w: 0.52, h: 0.24 });
 
     const el = (id) => document.getElementById(id);
 
@@ -274,24 +283,59 @@
       }
     }
 
-    function buildRotatedCanvas(img, angleDeg, maxWidth = 1200) {
+    async function startLiveCamera() {
+      stopLiveCamera();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        el("galleryInput").click();
+        return;
+      }
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+        const video = el("cameraVideo");
+        video.srcObject = mediaStream;
+        await video.play();
+        el("liveCameraBox").classList.remove("hidden");
+        el("capturedPhotoBox").classList.add("hidden");
+        el("btnToggleLiveCamera").textContent = "Parar Câmera";
+        el("ocrStatus").textContent = "Câmera ativa com mira verde. Alinhe a NF e clique em 'Tirar Foto (Mira Verde)'.";
+      } catch (err) {
+        el("ocrStatus").textContent = "Câmera ao vivo indisponível aqui (" + err.message + "). Use 'Foto / Galeria'.";
+      }
+    }
+
+    function stopLiveCamera() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+      }
+      const video = el("cameraVideo");
+      if (video) video.srcObject = null;
+      el("btnToggleLiveCamera").textContent = "Abrir Câmera";
+    }
+
+    function buildRotatedCanvas(source, angleDeg, maxWidth = 1280) {
+      const srcWidth = source.videoWidth || source.naturalWidth || source.width;
+      const srcHeight = source.videoHeight || source.naturalHeight || source.height;
       const norm = ((angleDeg % 360) + 360) % 360;
       const swap = norm === 90 || norm === 270;
-      const srcW = swap ? img.height : img.width;
-      const srcH = swap ? img.width : img.height;
-      const scale = Math.min(1, maxWidth / srcW);
+      const outW0 = swap ? srcHeight : srcWidth;
+      const outH0 = swap ? srcWidth : srcHeight;
+      const scale = Math.min(1, maxWidth / outW0);
 
       const outCanvas = document.createElement("canvas");
-      outCanvas.width = Math.round(srcW * scale);
-      outCanvas.height = Math.round(srcH * scale);
+      outCanvas.width = Math.round(outW0 * scale);
+      outCanvas.height = Math.round(outH0 * scale);
       const ctx = outCanvas.getContext("2d");
 
       ctx.save();
       ctx.translate(outCanvas.width / 2, outCanvas.height / 2);
       ctx.rotate((norm * Math.PI) / 180);
-      const drawW = img.width * scale;
-      const drawH = img.height * scale;
-      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+      const drawW = srcWidth * scale;
+      const drawH = srcHeight * scale;
+      ctx.drawImage(source, -drawW / 2, -drawH / 2, drawW, drawH);
       ctx.restore();
       return outCanvas;
     }
@@ -307,53 +351,23 @@
       return { x0, y0, w: boxW, h: boxH, x1: x0 + boxW, y1: y0 + boxH };
     }
 
-    function isNoiseNumber(digits, rawToken, fullText) {
-      if (!digits || digits.length < 4 || digits.length > 9) return true;
-      if (/^\d{5}-\d{3}$/.test(rawToken)) return true;
-      if (/\d{1,2}\/\d{1,2}/.test(rawToken)) return true;
-      if (/\d{1,2}:\d{2}/.test(rawToken)) return true;
-      const idx = fullText.indexOf(rawToken || "");
-      const before = idx > 0 ? fullText.slice(Math.max(0, idx - 12), idx) : "";
-      if (/\b(PED|PEDIDO)\b/i.test(before)) return true;
-      return false;
-    }
-
-    function measureBoldScore(ctx, bbox) {
-      const x0 = Math.max(0, Math.floor(bbox.x0));
-      const y0 = Math.max(0, Math.floor(bbox.y0));
-      const w = Math.max(1, Math.min(ctx.canvas.width - x0, Math.floor(bbox.x1 - bbox.x0)));
-      const h = Math.max(1, Math.min(ctx.canvas.height - y0, Math.floor(bbox.y1 - bbox.y0)));
-      const imgData = ctx.getImageData(x0, y0, w, h).data;
-
-      let darkPixels = 0;
-      const totalPixels = w * h;
-      for (let i = 0; i < imgData.length; i += 4) {
-        const lum = 0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2];
-        if (lum < 125) darkPixels++;
-      }
-      const density = darkPixels / Math.max(1, totalPixels);
-      const heightScore = h / 22;
-      return density * 100 + heightScore * 16;
-    }
-
-    function drawPreviewFromCanvas(sourceCanvas, highlightRect = null) {
-      if (!sourceCanvas) return;
+    function drawCapturedPreview() {
+      if (!lastRotatedCanvas) return;
       const preview = el("previewCanvas");
       const ctx = preview.getContext("2d");
       const maxW = 540;
-      const scale = Math.min(1, maxW / sourceCanvas.width);
-      preview.width = Math.round(sourceCanvas.width * scale);
-      preview.height = Math.round(sourceCanvas.height * scale);
-      ctx.drawImage(sourceCanvas, 0, 0, preview.width, preview.height);
+      const scale = Math.min(1, maxW / lastRotatedCanvas.width);
+      preview.width = Math.round(lastRotatedCanvas.width * scale);
+      preview.height = Math.round(lastRotatedCanvas.height * scale);
+      ctx.drawImage(lastRotatedCanvas, 0, 0, preview.width, preview.height);
 
-      // Mira verde fixa centralizada
       const aimW = Math.max(32, preview.width * FIXED_GREEN_AIM.w);
       const aimH = Math.max(20, preview.height * FIXED_GREEN_AIM.h);
       const aimX = Math.round(preview.width * FIXED_GREEN_AIM.cx - aimW / 2);
       const aimY = Math.round(preview.height * FIXED_GREEN_AIM.cy - aimH / 2);
 
       ctx.save();
-      ctx.fillStyle = "rgba(2, 6, 23, 0.42)";
+      ctx.fillStyle = "rgba(2, 6, 23, 0.45)";
       ctx.fillRect(0, 0, preview.width, aimY);
       ctx.fillRect(0, aimY + aimH, preview.width, Math.max(0, preview.height - (aimY + aimH)));
       ctx.fillRect(0, aimY, aimX, aimH);
@@ -362,35 +376,14 @@
       ctx.strokeStyle = "#10b981";
       ctx.lineWidth = 3;
       ctx.strokeRect(aimX, aimY, aimW, aimH);
-
-      // Cantos reforçados da mira verde
-      const corner = 10;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(aimX, aimY + corner); ctx.lineTo(aimX, aimY); ctx.lineTo(aimX + corner, aimY);
-      ctx.moveTo(aimX + aimW - corner, aimY); ctx.lineTo(aimX + aimW, aimY); ctx.lineTo(aimX + aimW, aimY + corner);
-      ctx.moveTo(aimX, aimY + aimH - corner); ctx.lineTo(aimX, aimY + aimH); ctx.lineTo(aimX + corner, aimY + aimH);
-      ctx.moveTo(aimX + aimW - corner, aimY + aimH); ctx.lineTo(aimX + aimW, aimY + aimH); ctx.lineTo(aimX + aimW, aimY + aimH - corner);
-      ctx.stroke();
-
       ctx.fillStyle = "#34d399";
       ctx.font = "bold 11px system-ui, sans-serif";
-      ctx.fillText("MIRA NF", aimX + 4, Math.max(12, aimY - 6));
+      ctx.fillText("MIRA NF (CLIQUE PARA LER)", aimX + 4, Math.max(12, aimY - 6));
       ctx.restore();
 
-      if (highlightRect) {
-        ctx.strokeStyle = "#facc15";
-        ctx.lineWidth = 2;
-        ctx.strokeRect(
-          highlightRect.x0 * scale,
-          highlightRect.y0 * scale,
-          (highlightRect.x1 - highlightRect.x0) * scale,
-          (highlightRect.y1 - highlightRect.y0) * scale
-        );
-      }
-
+      el("liveCameraBox").classList.add("hidden");
+      el("capturedPhotoBox").classList.remove("hidden");
       preview.classList.remove("hidden");
-      el("emptyPreview").classList.add("hidden");
     }
 
     function buildEnhancedCropCanvas(crop) {
@@ -412,13 +405,33 @@
       return cropCanvas;
     }
 
+    function renderCandidates(list) {
+      const container = el("candidatesList");
+      if (!list.length) {
+        container.innerHTML = '<span class="text-xs text-slate-500">Clique na imagem para tentar ler novamente</span>';
+        return;
+      }
+      container.innerHTML = "";
+      list.slice(0, 6).forEach((digits) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-600 text-xs font-bold text-emerald-300 hover:text-white border border-slate-700 transition";
+        btn.textContent = digits;
+        btn.addEventListener("click", () => {
+          el("nfInput").value = digits;
+          el("nfInput").focus();
+        });
+        container.appendChild(btn);
+      });
+    }
+
     async function readOnlyInsideFixedGreenAim() {
       if (!lastRotatedCanvas || isReadingArea) return;
       const crop = getPixelCropFromFixedAim();
       if (!crop) return;
 
       isReadingArea = true;
-      el("ocrStatus").textContent = "Lendo somente o número dentro da mira verde...";
+      el("ocrStatus").textContent = "Lendo somente o que está dentro da área verde...";
 
       try {
         const cropCanvas = buildEnhancedCropCanvas(crop);
@@ -433,111 +446,50 @@
           .map((t) => t.replace(/\D/g, ""))
           .filter((d) => d.length >= 3 && d.length <= 9);
 
-        const chosen = tokens.sort((a, b) => b.length - a.length)[0] || rawText.replace(/\D/g, "");
+        const uniqueTokens = [...new Set(tokens)].sort((a, b) => b.length - a.length);
+        renderCandidates(uniqueTokens);
+
+        const chosen = uniqueTokens[0] || rawText.replace(/\D/g, "");
         if (chosen) {
           el("nfInput").value = chosen;
           el("nfInput").focus();
-          el("ocrStatus").textContent = `NF capturada na mira verde: ${chosen}`;
+          el("ocrStatus").textContent = `NF lida na área verde: ${chosen} (clique na foto se quiser ler de novo)`;
         } else {
           el("nfInput").focus();
-          el("ocrStatus").textContent = "Nenhum número nítido dentro da mira verde. Ajuste a etiqueta/rotação ou digite a NF.";
+          el("ocrStatus").textContent = "Nenhum número detectado na área verde. Clique na foto para ler de novo ou digite a NF.";
         }
       } catch (err) {
-        el("ocrStatus").textContent = "Erro ao ler mira verde: " + err.message;
+        el("ocrStatus").textContent = "Erro ao ler área verde: " + err.message;
       } finally {
         isReadingArea = false;
       }
     }
 
-    async function processCurrentImage() {
-      if (!lastImageSource) return;
-      lastRotatedCanvas = buildRotatedCanvas(lastImageSource, currentRotationDeg, 1200);
-      lastHighlightRect = null;
-      drawPreviewFromCanvas(lastRotatedCanvas, null);
-      el("ocrStatus").textContent = `Imagem ajustada (${currentRotationDeg}°). Alinhe a NF na mira verde e clique em 'Ler Mira Verde'.`;
-
-      try {
-        const worker = await Tesseract.createWorker("por");
-        const { data } = await worker.recognize(lastRotatedCanvas);
-        await worker.terminate();
-
-        const rCtx = lastRotatedCanvas.getContext("2d");
-        const fullText = data.text || "";
-
-        const words = (data.words || [])
-          .map((w) => {
-            const digits = (w.text || "").replace(/\D/g, "");
-            const idx = fullText.indexOf(w.text || "");
-            const contextBefore = idx > 0 ? fullText.slice(Math.max(0, idx - 12), idx) : "";
-            const isPed = /\bPED/i.test(contextBefore);
-            const score = measureBoldScore(rCtx, w.bbox) - (isPed ? 45 : 0);
-            return {
-              text: w.text,
-              digits,
-              bbox: w.bbox,
-              score,
-              noise: isPed || isNoiseNumber(digits, w.text, fullText)
-            };
-          })
-          .filter((item) => !item.noise);
-
-        const scoresSorted = words.map((w) => w.score).sort((a, b) => a - b);
-        const medianScore = scoresSorted.length ? scoresSorted[Math.floor(scoresSorted.length / 2)] : 0;
-
-        const filtered = boldFilterActive
-          ? words.filter((w) => w.score >= medianScore * 0.95)
-          : words;
-
-        lastOcrWords = (filtered.length ? filtered : words).sort((a, b) => b.score - a.score);
-        renderCandidates(lastOcrWords);
-
-        if (lastOcrWords.length > 0) {
-          const best = lastOcrWords[0];
-          lastHighlightRect = best.bbox;
-          el("nfInput").value = best.digits;
-          drawPreviewFromCanvas(lastRotatedCanvas, lastHighlightRect);
-          el("ocrStatus").textContent = `NF detectada: ${best.digits} — ou posicione na mira verde e clique em 'Ler Mira Verde'.`;
-        } else {
-          drawPreviewFromCanvas(lastRotatedCanvas, null);
-          el("ocrStatus").textContent = "Alinhe a NF na mira verde fixa e clique em 'Ler Mira Verde'.";
-        }
-      } catch (err) {
-        drawPreviewFromCanvas(lastRotatedCanvas, null);
-        el("ocrStatus").textContent = "Alinhe a NF na mira verde fixa e clique em 'Ler Mira Verde'.";
-      }
-    }
-
-    function loadFile(file) {
-      const img = new Image();
-      img.onload = () => {
-        lastImageSource = img;
-        currentRotationDeg = -90;
-        processCurrentImage();
-      };
-      img.src = URL.createObjectURL(file);
-    }
-
-    function renderCandidates(list) {
-      const container = el("candidatesList");
-      if (!list.length) {
-        container.innerHTML = '<span class="text-xs text-slate-500">Use a mira verde fixa para ler a NF</span>';
+    async function snapFromLiveCameraAndRead() {
+      const video = el("cameraVideo");
+      if (!mediaStream || !video.videoWidth || !video.videoHeight) {
+        await startLiveCamera();
         return;
       }
-      container.innerHTML = "";
-      list.slice(0, 6).forEach((item) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-600 text-xs font-bold text-emerald-300 hover:text-white border border-slate-700 transition";
-        btn.textContent = item.digits;
-        btn.addEventListener("click", () => {
-          el("nfInput").value = item.digits;
-          if (lastRotatedCanvas && item.bbox) {
-            lastHighlightRect = item.bbox;
-            drawPreviewFromCanvas(lastRotatedCanvas, lastHighlightRect);
-          }
-        });
-        container.appendChild(btn);
-      });
+      lastImageSource = video;
+      currentRotationDeg = 0;
+      lastRotatedCanvas = buildRotatedCanvas(video, currentRotationDeg, 1280);
+      stopLiveCamera();
+      drawCapturedPreview();
+      await readOnlyInsideFixedGreenAim();
+    }
+
+    function loadGalleryFile(file) {
+      const img = new Image();
+      img.onload = () => {
+        stopLiveCamera();
+        lastImageSource = img;
+        currentRotationDeg = -90;
+        lastRotatedCanvas = buildRotatedCanvas(img, currentRotationDeg, 1280);
+        drawCapturedPreview();
+        readOnlyInsideFixedGreenAim();
+      };
+      img.src = URL.createObjectURL(file);
     }
 
     function renderStreets() {
@@ -716,11 +668,31 @@
       updateSyncStatus();
     }
 
+    el("btnToggleLiveCamera").addEventListener("click", () => {
+      if (mediaStream) {
+        stopLiveCamera();
+      } else {
+        startLiveCamera();
+      }
+    });
+
+    el("btnSnapPhoto").addEventListener("click", () => {
+      snapFromLiveCameraAndRead();
+    });
+
     el("previewCanvas").addEventListener("click", () => {
       if (lastRotatedCanvas) readOnlyInsideFixedGreenAim();
     });
 
     el("btnReadMarkedArea").addEventListener("click", () => {
+      readOnlyInsideFixedGreenAim();
+    });
+
+    el("btnRotate90").addEventListener("click", () => {
+      if (!lastImageSource) return;
+      currentRotationDeg = (currentRotationDeg + 90) % 360;
+      lastRotatedCanvas = buildRotatedCanvas(lastImageSource, currentRotationDeg, 1280);
+      drawCapturedPreview();
       readOnlyInsideFixedGreenAim();
     });
 
@@ -749,24 +721,6 @@
       renderAll();
     });
 
-    el("btnRotate90").addEventListener("click", () => {
-      currentRotationDeg = (currentRotationDeg + 90) % 360;
-      if (lastImageSource) processCurrentImage();
-    });
-
-    el("btnToggleBoldFilter").addEventListener("click", () => {
-      boldFilterActive = !boldFilterActive;
-      const btn = el("btnToggleBoldFilter");
-      if (boldFilterActive) {
-        btn.textContent = "Filtro Negrito: ATIVO";
-        btn.className = "px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
-      } else {
-        btn.textContent = "Filtro Negrito: LIVRE";
-        btn.className = "px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700";
-      }
-      if (lastOcrWords.length) renderCandidates(lastOcrWords);
-    });
-
     document.querySelectorAll(".obs-chip").forEach((chip) => {
       chip.addEventListener("click", () => {
         const val = chip.getAttribute("data-obs");
@@ -775,12 +729,8 @@
       });
     });
 
-    el("cameraCaptureInput").addEventListener("change", (e) => {
-      if (e.target.files && e.target.files[0]) loadFile(e.target.files[0]);
-    });
-
     el("galleryInput").addEventListener("change", (e) => {
-      if (e.target.files && e.target.files[0]) loadFile(e.target.files[0]);
+      if (e.target.files && e.target.files[0]) loadGalleryFile(e.target.files[0]);
     });
 
     el("btnOpenSheets").addEventListener("click", () => {
