@@ -42,17 +42,21 @@
       <div class="flex items-center justify-between">
         <div>
           <h2 class="text-lg font-bold text-white">Integração Direta com Google Sheets (NF | RUA | OBSERVAÇÃO)</h2>
-          <p class="text-xs text-slate-400">Cole a URL do App da Web (<code>https://script.google.com/macros/s/.../exec</code>) gerada no Apps Script da sua planilha.</p>
+          <p class="text-xs text-slate-400">Use a URL terminada em <code>/exec</code> de uma <strong>Nova implantação &gt; App da Web</strong> com acesso <strong>Qualquer pessoa</strong>.</p>
         </div>
         <button id="btnCloseSheets" type="button" class="text-slate-400 hover:text-white text-sm px-2 py-1">Fechar ✕</button>
       </div>
 
-      <div class="grid md:grid-cols-3 gap-3">
+      <div class="grid md:grid-cols-4 gap-3">
         <input id="sheetsUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="md:col-span-2 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500" />
         <button id="btnSaveSheetsUrl" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition">
           Salvar &amp; Ativar
         </button>
+        <button id="btnTestSheets" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700 text-sm font-semibold transition">
+          Testar Conexão
+        </button>
       </div>
+      <div id="sheetsDiagnosticText" class="text-xs text-slate-400"></div>
     </section>
 
     <!-- Grade principal: OCR + Endereçamento -->
@@ -194,7 +198,7 @@
     }
 
     let records = JSON.parse(localStorage.getItem(STORAGE_KEYS.RECORDS) || "[]");
-    let sheetsUrl = localStorage.getItem(STORAGE_KEYS.SHEETS_URL) || "";
+    let sheetsUrl = (localStorage.getItem(STORAGE_KEYS.SHEETS_URL) || "").trim();
     let selectedStreet = streets[0];
     let boldFilterActive = true;
     let currentRotationDeg = -90;
@@ -218,17 +222,26 @@
       } else if (pendingCount > 0) {
         el("syncStatusText").textContent = `Google Sheets: ${pendingCount} envio(s) pendente(s) de sincronização`;
       } else {
-        el("syncStatusText").textContent = "Google Sheets: conectado e sincronizado";
+        el("syncStatusText").textContent = "Google Sheets: conectado (/exec)";
       }
     }
 
+    function isValidExecUrl(url) {
+      return /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec(?:\?.*)?$/i.test((url || "").trim());
+    }
+
     async function sendToSheets(payload) {
-      if (!sheetsUrl) return "local";
+      const cleanUrl = (sheetsUrl || "").trim();
+      if (!cleanUrl) return "local";
+      if (!isValidExecUrl(cleanUrl)) {
+        el("sheetsDiagnosticText").textContent = "A URL deve terminar em /exec (App da Web), não em /dev ou /library.";
+        return "pending";
+      }
       try {
-        await fetch(sheetsUrl, {
+        await fetch(cleanUrl, {
           method: "POST",
           mode: "no-cors",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify(payload)
         });
         return "synced";
@@ -569,7 +582,7 @@
           <td class="py-2.5 px-3 font-bold text-emerald-300">${r.nf}</td>
           <td class="py-2.5 px-3 text-white">${r.rua}</td>
           <td class="py-2.5 px-3 text-slate-300">${r.observacao || "-"}</td>
-          <td class="py-2.5 px-3 text-xs">${r.syncStatus === "synced" ? '<span class="text-emerald-400">Sheets OK</span>' : r.syncStatus === "pending" ? '<span class="text-amber-400">Pendente</span>' : '<span class="text-slate-400">Local</span>'}</td>
+          <td class="py-2.5 px-3 text-xs">${r.syncStatus === "synced" ? '<span class="text-emerald-400">Enviado</span>' : r.syncStatus === "pending" ? '<span class="text-amber-400">Pendente</span>' : '<span class="text-slate-400">Local</span>'}</td>
           <td class="py-2.5 px-3 text-right space-x-2">
             <button type="button" data-move="${r.id}" class="text-indigo-400 hover:text-indigo-300 text-xs font-semibold">Mover</button>
             <button type="button" data-del="${r.id}" class="text-rose-400 hover:text-rose-300 text-xs font-semibold">Excluir</button>
@@ -704,8 +717,30 @@
     el("btnSaveSheetsUrl").addEventListener("click", () => {
       sheetsUrl = el("sheetsUrlInput").value.trim();
       localStorage.setItem(STORAGE_KEYS.SHEETS_URL, sheetsUrl);
+      if (!sheetsUrl) {
+        el("sheetsDiagnosticText").textContent = "URL removida. Salvando apenas localmente.";
+      } else if (!isValidExecUrl(sheetsUrl)) {
+        el("sheetsDiagnosticText").textContent = "Atenção: a URL salva não termina com /exec. Verifique a implantação como App da Web.";
+      } else {
+        el("sheetsDiagnosticText").textContent = "URL /exec salva com sucesso. Clique em 'Testar Conexão' para validar.";
+      }
       updateSyncStatus();
-      alert("Configuração do Google Sheets salva!");
+    });
+
+    el("btnTestSheets").addEventListener("click", async () => {
+      const candidateUrl = (el("sheetsUrlInput").value || sheetsUrl || "").trim();
+      if (!isValidExecUrl(candidateUrl)) {
+        el("sheetsDiagnosticText").textContent = "Cole primeiro uma URL válida terminada em /exec.";
+        return;
+      }
+      el("sheetsDiagnosticText").textContent = "Testando conexão com o Apps Script...";
+      try {
+        const res = await fetch(candidateUrl, { method: "GET" });
+        const text = await res.text();
+        el("sheetsDiagnosticText").textContent = `Resposta do Apps Script (${res.status}): ${text.slice(0, 140)}`;
+      } catch (err) {
+        el("sheetsDiagnosticText").textContent = `Falha ao conectar (${err.message}). Confira se o acesso está como 'Qualquer pessoa' e se você autorizou o script.`;
+      }
     });
 
     el("btnRetryQueue").addEventListener("click", async () => {
