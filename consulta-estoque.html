@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Consulta de Estoque — Devolução (Somente Leitura)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <div class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <!-- Cabeçalho -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <div>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 mb-2">
+          <span>Modo Consulta</span>
+          <span>•</span>
+          <span>9 Ruas • Posições A–Z</span>
+          <span>•</span>
+          <span>Somente Leitura</span>
+        </div>
+        <h1 class="text-2xl font-bold text-white">Painel de Consulta — Estoque de Devolução</h1>
+        <p class="text-sm text-slate-400">Visualize a ocupação das 9 ruas e posições (A–Z), pesquise NFs em tempo real e exporte relatórios em CSV.</p>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <button id="btnRefreshStock" type="button" class="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-semibold transition">
+          Atualizar Estoque
+        </button>
+        <button id="btnExportCsv" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition">
+          Exportar CSV
+        </button>
+        <button id="btnToggleConfig" type="button" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold border border-slate-700 transition">
+          Configurar URL
+        </button>
+      </div>
+    </header>
+
+    <!-- Painel de Configuração (Opcional) -->
+    <section id="configPanel" class="hidden bg-slate-900 border border-cyan-500/40 rounded-2xl p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-white">URL do Apps Script (/exec)</h2>
+          <p class="text-xs text-slate-400">Dica: para compartilhar o link já conectado sem que ninguém precise colar nada, preencha <code>DEFAULT_SHEETS_URL</code> direto no código HTML.</p>
+        </div>
+        <button id="btnCloseConfig" type="button" class="text-slate-400 hover:text-white text-sm px-2 py-1">Fechar ✕</button>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <input id="sheetsUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500" />
+        <button id="btnSaveUrl" type="button" class="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-semibold transition">
+          Salvar &amp; Carregar
+        </button>
+      </div>
+    </section>
+
+    <!-- Status / KPIs -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-xs font-semibold text-slate-400 uppercase">Total de Volumes (NFs)</div>
+        <div id="kpiTotal" class="text-3xl font-bold text-white mt-1">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-xs font-semibold text-slate-400 uppercase">Ruas Ocupadas</div>
+        <div id="kpiStreets" class="text-3xl font-bold text-cyan-300 mt-1">0 / 9</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-xs font-semibold text-slate-400 uppercase">Posições Ocupadas</div>
+        <div id="kpiPositions" class="text-3xl font-bold text-emerald-300 mt-1">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-xs font-semibold text-slate-400 uppercase">Última Atualização</div>
+        <div id="kpiUpdated" class="text-sm font-semibold text-slate-200 mt-2">Aguardando...</div>
+        <div id="syncStatusText" class="text-xs text-slate-400 mt-1">Conectando...</div>
+      </div>
+    </section>
+
+    <!-- Mapa Visual das 9 Ruas -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <h2 class="text-lg font-bold text-white">1. Mapa das Ruas (Clique em uma rua para filtrar)</h2>
+        <button id="btnClearFilters" type="button" class="text-xs font-semibold text-cyan-400 hover:text-cyan-300 hidden">
+          Limpar filtros
+        </button>
+      </div>
+      <div id="streetsMapGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- Tabela de Consulta e Exportação -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-white">2. Consulta Detalhada do Estoque</h2>
+          <p id="filterSummary" class="text-xs text-slate-400">Exibindo 0 registro(s)</p>
+        </div>
+
+        <div class="grid sm:grid-cols-3 gap-2.5 w-full lg:w-auto">
+          <input id="searchInput" type="search" placeholder="Buscar NF, observação..." class="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-cyan-500 sm:w-56" />
+          <select id="streetFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+            <option value="">Todas as Ruas</option>
+          </select>
+          <select id="positionFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+            <option value="">Todas as Posições</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase">
+              <th class="py-2.5 px-3">NF</th>
+              <th class="py-2.5 px-3">RUA</th>
+              <th class="py-2.5 px-3">POSIÇÃO</th>
+              <th class="py-2.5 px-3">OBSERVAÇÃO</th>
+            </tr>
+          </thead>
+          <tbody id="stockTableBody" class="divide-y divide-slate-800/70"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // =========================================================================
+    // COLE AQUI A URL /exec DA SUA IMPLANTAÇÃO DO APPS SCRIPT:
+    // Assim, qualquer pessoa que abrir o link já verá todo o estoque na hora.
+    // =========================================================================
+    const DEFAULT_SHEETS_URL = "";
+
+    const DEFAULT_STREETS = Array.from({ length: 9 }, (_, i) => `Rua ${String(i + 1).padStart(2, "0")}`);
+    const POSITIONS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+    const STORAGE_KEYS = {
+      CACHE: "consulta_estoque_cache_v1",
+      UPDATED_AT: "consulta_estoque_updated_at_v1",
+      SHEETS_URL: "consulta_estoque_sheets_url_v1"
+    };
+
+    function safeJsonParse(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return fallback;
+        return JSON.parse(raw) ?? fallback;
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    let sheetsUrl = String(localStorage.getItem(STORAGE_KEYS.SHEETS_URL) || DEFAULT_SHEETS_URL).trim();
+    let records = safeJsonParse(STORAGE_KEYS.CACHE, []);
+    if (!Array.isArray(records)) records = [];
+    let lastUpdatedAt = localStorage.getItem(STORAGE_KEYS.UPDATED_AT) || "";
+    let selectedStreetFilter = "";
+    let selectedPositionFilter = "";
+
+    const el = (id) => document.getElementById(id);
+
+    function extractStreetNumber(streetName) {
+      const match = String(streetName || "").match(/\d+/);
+      return match ? String(Number(match[0])) : String(streetName || "").trim();
+    }
+
+    function normalizeStreetLabel(val) {
+      const match = String(val || "").match(/\d+/);
+      return match ? `Rua ${String(Number(match[0])).padStart(2, "0")}` : String(val || "").trim();
+    }
+
+    function isValidExecUrl(url) {
+      return /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec(?:\?.*)?$/i.test((url || "").trim());
+    }
+
+    function populateFilterSelects() {
+      const streetSelect = el("streetFilter");
+      const currentStreet = streetSelect.value;
+      streetSelect.innerHTML = '<option value="">Todas as Ruas</option>' +
+        DEFAULT_STREETS.map((s) => `<option value="${s}">${s}</option>`).join("");
+      streetSelect.value = currentStreet;
+
+      const posSelect = el("positionFilter");
+      const currentPos = posSelect.value;
+      posSelect.innerHTML = '<option value="">Todas as Posições</option>' +
+        POSITIONS.map((p) => `<option value="${p}">Posição ${p}</option>`).join("");
+      posSelect.value = currentPos;
+    }
+
+    function getFilteredRecords() {
+      const term = (el("searchInput").value || "").trim().toLowerCase();
+      return records.filter((r) => {
+        const ruaMatch = !selectedStreetFilter || r.rua === selectedStreetFilter;
+        const posMatch = !selectedPositionFilter || (r.posicao || "").toUpperCase() === selectedPositionFilter;
+        const termMatch = !term ||
+          String(r.nf || "").toLowerCase().includes(term) ||
+          String(r.rua || "").toLowerCase().includes(term) ||
+          String(r.posicao || "").toLowerCase().includes(term) ||
+          String(r.observacao || "").toLowerCase().includes(term);
+        return ruaMatch && posMatch && termMatch;
+      });
+    }
+
+    function renderKpis() {
+      el("kpiTotal").textContent = String(records.length);
+      const uniqueStreets = new Set(records.map((r) => r.rua).filter(Boolean));
+      el("kpiStreets").textContent = `${uniqueStreets.size} / 9`;
+      const uniquePositions = new Set(
+        records.map((r) => `${r.rua}|${(r.posicao || "").toUpperCase()}`).filter((k) => !k.endsWith("|"))
+      );
+      el("kpiPositions").textContent = String(uniquePositions.size);
+      el("kpiUpdated").textContent = lastUpdatedAt || "Ainda não sincronizado";
+    }
+
+    function renderMap() {
+      const grid = el("streetsMapGrid");
+      grid.innerHTML = "";
+      DEFAULT_STREETS.forEach((streetName) => {
+        const items = records.filter((r) => r.rua === streetName);
+        const isActive = selectedStreetFilter === streetName;
+        const posCounts = {};
+        items.forEach((it) => {
+          const p = (it.posicao || "-").toUpperCase();
+          posCounts[p] = (posCounts[p] || 0) + 1;
+        });
+
+        const posEntries = Object.entries(posCounts).sort((a, b) => a[0].localeCompare(b[0]));
+
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = `text-left rounded-xl p-4 border transition flex flex-col justify-between gap-3 ${
+          isActive
+            ? "bg-cyan-600/20 border-cyan-400"
+            : "bg-slate-950 border-slate-800 hover:border-slate-600"
+        }`;
+        card.innerHTML = `
+          <div class="w-full flex items-center justify-between">
+            <span class="font-bold text-white">${streetName}</span>
+            <span class="text-xs px-2 py-0.5 rounded-full ${items.length ? "bg-cyan-500/20 text-cyan-300" : "bg-slate-800 text-slate-500"}">
+              ${items.length} NF(s)
+            </span>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${
+              posEntries.length
+                ? posEntries.map(([pos, qty]) =>
+                    `<span class="text-[11px] px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-slate-200 font-semibold">${pos}: ${qty}</span>`
+                  ).join("")
+                : '<span class="text-xs text-slate-600">Rua vazia</span>'
+            }
+          </div>
+        `;
+        card.addEventListener("click", () => {
+          selectedStreetFilter = selectedStreetFilter === streetName ? "" : streetName;
+          el("streetFilter").value = selectedStreetFilter;
+          renderAll();
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    function renderTable() {
+      const filtered = getFilteredRecords();
+      const hasFilter = Boolean(selectedStreetFilter || selectedPositionFilter || (el("searchInput").value || "").trim());
+      el("btnClearFilters").classList.toggle("hidden", !hasFilter);
+      el("filterSummary").textContent = hasFilter
+        ? `Exibindo ${filtered.length} de ${records.length} registro(s) (filtrado)`
+        : `Exibindo ${filtered.length} registro(s)`;
+
+      const tbody = el("stockTableBody");
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-slate-500">Nenhum registro encontrado.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered
+        .map(
+          (r) => `
+        <tr class="hover:bg-slate-800/40 transition">
+          <td class="py-2.5 px-3 font-bold text-emerald-300">${r.nf || "-"}</td>
+          <td class="py-2.5 px-3 text-white">${r.rua || "-"}</td>
+          <td class="py-2.5 px-3 font-semibold text-cyan-300">${r.posicao || "-"}</td>
+          <td class="py-2.5 px-3 text-slate-300">${r.observacao || "-"}</td>
+        </tr>`
+        )
+        .join("");
+    }
+
+    function renderAll() {
+      renderKpis();
+      renderMap();
+      renderTable();
+    }
+
+    async function syncStock(manual = false) {
+      const cleanUrl = (sheetsUrl || "").trim();
+      if (!isValidExecUrl(cleanUrl)) {
+        el("syncStatusText").textContent = "Configure a URL /exec para carregar o estoque.";
+        if (manual) el("configPanel").classList.remove("hidden");
+        return;
+      }
+
+      el("syncStatusText").textContent = "Atualizando da planilha...";
+      el("btnRefreshStock").disabled = true;
+
+      try {
+        const sep = cleanUrl.includes("?") ? "&" : "?";
+        const res = await fetch(`${cleanUrl}${sep}action=list&t=${Date.now()}`, { method: "GET" });
+        const data = await res.json();
+
+        if (!data || !data.ok || !Array.isArray(data.items)) {
+          throw new Error(data && data.error ? data.error : "O script não retornou a lista 'items'.");
+        }
+
+        records = data.items.map((it) => ({
+          nf: String(it.nf || "").trim(),
+          rua: normalizeStreetLabel(it.rua),
+          posicao: String(it.posicao || "").trim().toUpperCase(),
+          observacao: String(it.observacao || "").trim()
+        }));
+
+        lastUpdatedAt = new Date().toLocaleString("pt-BR");
+        try {
+          localStorage.setItem(STORAGE_KEYS.CACHE, JSON.stringify(records));
+          localStorage.setItem(STORAGE_KEYS.UPDATED_AT, lastUpdatedAt);
+        } catch (_) {}
+
+        el("syncStatusText").textContent = `Online • ${records.length} registro(s) carregado(s)`;
+        renderAll();
+      } catch (err) {
+        el("syncStatusText").textContent = records.length
+          ? `Usando cache offline (${err.message})`
+          : `Erro ao carregar: ${err.message}`;
+      } finally {
+        el("btnRefreshStock").disabled = false;
+      }
+    }
+
+    el("btnRefreshStock").addEventListener("click", () => syncStock(true));
+
+    el("btnExportCsv").addEventListener("click", () => {
+      const rowsToExport = getFilteredRecords();
+      if (!rowsToExport.length) {
+        alert("Não há dados para exportar com o filtro atual.");
+        return;
+      }
+      const lines = ["NF,RUA,OBSERVACAO,POSICAO"];
+      rowsToExport.forEach((r) => {
+        const ruaNum = extractStreetNumber(r.rua);
+        const esc = (v) => `"${String(v || "").replace(/"/g, '""')}"`;
+        lines.push(`${esc(r.nf)},${esc(ruaNum)},${esc(r.observacao)},${esc(r.posicao || "")}`);
+      });
+      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.download = `estoque_devolucao_${dateStr}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    el("btnToggleConfig").addEventListener("click", () => {
+      el("sheetsUrlInput").value = sheetsUrl;
+      el("configPanel").classList.toggle("hidden");
+    });
+
+    el("btnCloseConfig").addEventListener("click", () => el("configPanel").classList.add("hidden"));
+
+    el("btnSaveUrl").addEventListener("click", () => {
+      const val = el("sheetsUrlInput").value.trim();
+      if (!isValidExecUrl(val)) {
+        alert("Informe uma URL válida terminada em /exec.");
+        return;
+      }
+      sheetsUrl = val;
+      localStorage.setItem(STORAGE_KEYS.SHEETS_URL, sheetsUrl);
+      el("configPanel").classList.add("hidden");
+      syncStock(true);
+    });
+
+    el("searchInput").addEventListener("input", renderTable);
+
+    el("streetFilter").addEventListener("change", (e) => {
+      selectedStreetFilter = e.target.value;
+      renderAll();
+    });
+
+    el("positionFilter").addEventListener("change", (e) => {
+      selectedPositionFilter = e.target.value;
+      renderAll();
+    });
+
+    el("btnClearFilters").addEventListener("click", () => {
+      selectedStreetFilter = "";
+      selectedPositionFilter = "";
+      el("searchInput").value = "";
+      el("streetFilter").value = "";
+      el("positionFilter").value = "";
+      renderAll();
+    });
+
+    populateFilterSelects();
+    renderAll();
+    syncStock(false);
+  </script>
+</body>
+</html>
