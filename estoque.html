@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Consulta de Estoque — Devolução (Somente Leitura)</title>
+  <title>Consulta de Estoque — Devolução (6 Ruas + 5 Corredores)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -17,12 +17,12 @@
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 mb-2">
           <span>Modo Consulta</span>
           <span>•</span>
-          <span>9 Ruas • Posições A–Z</span>
+          <span>6 Ruas + 5 Corredores (A–E)</span>
           <span>•</span>
           <span>Somente Leitura</span>
         </div>
         <h1 class="text-2xl font-bold text-white">Painel de Consulta — Estoque de Devolução</h1>
-        <p class="text-sm text-slate-400">Visualize a ocupação das 9 ruas e posições (A–Z), pesquise NFs em tempo real e exporte relatórios em CSV.</p>
+        <p class="text-sm text-slate-400">Visualize a ocupação das 6 ruas, dos 5 corredores de apoio (A–E) e posições (A–Z), pesquise NFs em tempo real e exporte relatórios em CSV.</p>
       </div>
 
       <div class="flex flex-wrap gap-2">
@@ -43,11 +43,11 @@
       </div>
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
         <div class="text-xs font-semibold text-slate-400 uppercase">Ruas Ocupadas</div>
-        <div id="kpiStreets" class="text-3xl font-bold text-cyan-300 mt-1">0 / 9</div>
+        <div id="kpiStreets" class="text-3xl font-bold text-cyan-300 mt-1">0 / 6</div>
       </div>
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <div class="text-xs font-semibold text-slate-400 uppercase">Posições Ocupadas</div>
-        <div id="kpiPositions" class="text-3xl font-bold text-emerald-300 mt-1">0</div>
+        <div class="text-xs font-semibold text-slate-400 uppercase">Corredores Ocupados</div>
+        <div id="kpiCorridors" class="text-3xl font-bold text-amber-300 mt-1">0 / 5</div>
       </div>
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
         <div class="text-xs font-semibold text-slate-400 uppercase">Última Atualização</div>
@@ -56,15 +56,24 @@
       </div>
     </section>
 
-    <!-- Mapa Visual das 9 Ruas -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+    <!-- Mapa Visual das 6 Ruas + 5 Corredores -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <h2 class="text-lg font-bold text-white">1. Mapa das Ruas (Clique em uma rua para filtrar)</h2>
+        <h2 class="text-lg font-bold text-white">1. Mapa de Endereços (Clique para filtrar)</h2>
         <button id="btnClearFilters" type="button" class="text-xs font-semibold text-cyan-400 hover:text-cyan-300 hidden">
           Limpar filtros
         </button>
       </div>
-      <div id="streetsMapGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+      <div class="space-y-3">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-cyan-300">Ruas Principais (01 a 06)</h3>
+        <div id="streetsMapGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+
+      <div class="space-y-3 pt-2 border-t border-slate-800">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-amber-300">Corredores de Apoio / Transbordo (A até E)</h3>
+        <div id="corridorsMapGrid" class="grid sm:grid-cols-2 lg:grid-cols-5 gap-4"></div>
+      </div>
     </section>
 
     <!-- Tabela de Consulta e Exportação -->
@@ -77,8 +86,8 @@
 
         <div class="grid sm:grid-cols-3 gap-2.5 w-full lg:w-auto">
           <input id="searchInput" type="search" placeholder="Buscar NF, observação..." class="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-cyan-500 sm:w-56" />
-          <select id="streetFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
-            <option value="">Todas as Ruas</option>
+          <select id="locationFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+            <option value="">Todas Ruas/Corredores</option>
           </select>
           <select id="positionFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
             <option value="">Todas as Posições</option>
@@ -91,7 +100,7 @@
           <thead>
             <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase">
               <th class="py-2.5 px-3">NF</th>
-              <th class="py-2.5 px-3">RUA</th>
+              <th class="py-2.5 px-3">RUA / CORREDOR</th>
               <th class="py-2.5 px-3">POSIÇÃO</th>
               <th class="py-2.5 px-3">OBSERVAÇÃO</th>
             </tr>
@@ -106,11 +115,14 @@
     const SHEET_ID = "1P2kFDCIXGXmaxkXRQnolL2SLzIe8wzFgYoJ9z46gNoQ";
     const SHEET_GID = "0"; // 1ª aba. Se os dados estiverem em outra aba, troque pelo gid da URL.
 
-    const DEFAULT_STREETS = Array.from({ length: 9 }, (_, i) => `Rua ${String(i + 1).padStart(2, "0")}`);
+    const STREETS = Array.from({ length: 6 }, (_, i) => `Rua ${String(i + 1).padStart(2, "0")}`);
+    const CORRIDORS = ["A", "B", "C", "D", "E"].map((letter) => `Corredor ${letter}`);
+    const ALL_LOCATIONS = [...STREETS, ...CORRIDORS];
     const POSITIONS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+
     const STORAGE_KEYS = {
-      CACHE: "consulta_estoque_cache_v2",
-      UPDATED_AT: "consulta_estoque_updated_at_v2"
+      CACHE: "consulta_estoque_cache_v3",
+      UPDATED_AT: "consulta_estoque_updated_at_v3"
     };
 
     function safeJsonParse(key, fallback) {
@@ -126,19 +138,41 @@
     let records = safeJsonParse(STORAGE_KEYS.CACHE, []);
     if (!Array.isArray(records)) records = [];
     let lastUpdatedAt = localStorage.getItem(STORAGE_KEYS.UPDATED_AT) || "";
-    let selectedStreetFilter = "";
+    let selectedLocationFilter = "";
     let selectedPositionFilter = "";
 
     const el = (id) => document.getElementById(id);
 
-    function extractStreetNumber(streetName) {
-      const match = String(streetName || "").match(/\d+/);
-      return match ? String(Number(match[0])) : String(streetName || "").trim();
+    function normalizeLocationLabel(val) {
+      const raw = String(val || "").trim();
+      if (!raw) return "";
+
+      // Detecta Corredor A até E (ex.: "Corredor A", "CORR A", "corredor b", "CA")
+      const corrMatch = raw.match(/^(?:corredor|corr|c)\s*([a-e])$/i);
+      if (corrMatch) {
+        return `Corredor ${corrMatch[1].toUpperCase()}`;
+      }
+
+      // Se vier apenas uma letra isolada de A a E na coluna RUA
+      if (/^[a-e]$/i.test(raw)) {
+        return `Corredor ${raw.toUpperCase()}`;
+      }
+
+      // Detecta Rua (ex.: "1", "01", "Rua 1", "Rua 06")
+      const numMatch = raw.match(/\d+/);
+      if (numMatch) {
+        return `Rua ${String(Number(numMatch[0])).padStart(2, "0")}`;
+      }
+
+      return raw;
     }
 
-    function normalizeStreetLabel(val) {
-      const match = String(val || "").match(/\d+/);
-      return match ? `Rua ${String(Number(match[0])).padStart(2, "0")}` : String(val || "").trim();
+    function exportLocationValue(label) {
+      if (String(label || "").startsWith("Corredor ")) {
+        return label;
+      }
+      const match = String(label || "").match(/\d+/);
+      return match ? String(Number(match[0])) : String(label || "").trim();
     }
 
     function parseCsvLine(line) {
@@ -167,15 +201,22 @@
     }
 
     function populateFilterSelects() {
-      const streetSelect = el("streetFilter");
-      const currentStreet = streetSelect.value;
-      streetSelect.innerHTML = '<option value="">Todas as Ruas</option>' +
-        DEFAULT_STREETS.map((s) => `<option value="${s}">${s}</option>`).join("");
-      streetSelect.value = currentStreet;
+      const locSelect = el("locationFilter");
+      const currentLoc = locSelect.value;
+      locSelect.innerHTML =
+        '<option value="">Todas Ruas/Corredores</option>' +
+        '<optgroup label="Ruas (01 a 06)">' +
+        STREETS.map((s) => `<option value="${s}">${s}</option>`).join("") +
+        "</optgroup>" +
+        '<optgroup label="Corredores (A a E)">' +
+        CORRIDORS.map((c) => `<option value="${c}">${c}</option>`).join("") +
+        "</optgroup>";
+      locSelect.value = currentLoc;
 
       const posSelect = el("positionFilter");
       const currentPos = posSelect.value;
-      posSelect.innerHTML = '<option value="">Todas as Posições</option>' +
+      posSelect.innerHTML =
+        '<option value="">Todas as Posições</option>' +
         POSITIONS.map((p) => `<option value="${p}">Posição ${p}</option>`).join("");
       posSelect.value = currentPos;
     }
@@ -183,78 +224,91 @@
     function getFilteredRecords() {
       const term = (el("searchInput").value || "").trim().toLowerCase();
       return records.filter((r) => {
-        const ruaMatch = !selectedStreetFilter || r.rua === selectedStreetFilter;
+        const locMatch = !selectedLocationFilter || r.rua === selectedLocationFilter;
         const posMatch = !selectedPositionFilter || (r.posicao || "").toUpperCase() === selectedPositionFilter;
         const termMatch = !term ||
           String(r.nf || "").toLowerCase().includes(term) ||
           String(r.rua || "").toLowerCase().includes(term) ||
           String(r.posicao || "").toLowerCase().includes(term) ||
           String(r.observacao || "").toLowerCase().includes(term);
-        return ruaMatch && posMatch && termMatch;
+        return locMatch && posMatch && termMatch;
       });
     }
 
     function renderKpis() {
       el("kpiTotal").textContent = String(records.length);
-      const uniqueStreets = new Set(records.map((r) => r.rua).filter(Boolean));
-      el("kpiStreets").textContent = `${uniqueStreets.size} / 9`;
-      const uniquePositions = new Set(
-        records.map((r) => `${r.rua}|${(r.posicao || "").toUpperCase()}`).filter((k) => !k.endsWith("|"))
-      );
-      el("kpiPositions").textContent = String(uniquePositions.size);
+      const uniqueStreets = new Set(records.map((r) => r.rua).filter((r) => STREETS.includes(r)));
+      const uniqueCorridors = new Set(records.map((r) => r.rua).filter((r) => CORRIDORS.includes(r)));
+      el("kpiStreets").textContent = `${uniqueStreets.size} / 6`;
+      el("kpiCorridors").textContent = `${uniqueCorridors.size} / 5`;
       el("kpiUpdated").textContent = lastUpdatedAt || "Ainda não sincronizado";
     }
 
+    function buildLocationCard(locationName, isCorridor) {
+      const items = records.filter((r) => r.rua === locationName);
+      const isActive = selectedLocationFilter === locationName;
+      const posCounts = {};
+      items.forEach((it) => {
+        const p = (it.posicao || "-").toUpperCase();
+        posCounts[p] = (posCounts[p] || 0) + 1;
+      });
+
+      const posEntries = Object.entries(posCounts).sort((a, b) => a[0].localeCompare(b[0]));
+
+      const activeClass = isCorridor
+        ? "bg-amber-500/20 border-amber-400"
+        : "bg-cyan-600/20 border-cyan-400";
+      const badgeClass = items.length
+        ? (isCorridor ? "bg-amber-500/20 text-amber-300" : "bg-cyan-500/20 text-cyan-300")
+        : "bg-slate-800 text-slate-500";
+
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `text-left rounded-xl p-4 border transition flex flex-col justify-between gap-3 ${
+        isActive ? activeClass : "bg-slate-950 border-slate-800 hover:border-slate-600"
+      }`;
+      card.innerHTML = `
+        <div class="w-full flex items-center justify-between gap-2">
+          <span class="font-bold text-white">${locationName}</span>
+          <span class="text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${badgeClass}">
+            ${items.length} NF(s)
+          </span>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          ${
+            posEntries.length
+              ? posEntries.map(([pos, qty]) =>
+                  `<span class="text-[11px] px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-slate-200 font-semibold">${pos}: ${qty}</span>`
+                ).join("")
+              : `<span class="text-xs text-slate-600">${isCorridor ? "Corredor livre" : "Rua vazia"}</span>`
+          }
+        </div>
+      `;
+      card.addEventListener("click", () => {
+        selectedLocationFilter = selectedLocationFilter === locationName ? "" : locationName;
+        el("locationFilter").value = selectedLocationFilter;
+        renderAll();
+      });
+      return card;
+    }
+
     function renderMap() {
-      const grid = el("streetsMapGrid");
-      grid.innerHTML = "";
-      DEFAULT_STREETS.forEach((streetName) => {
-        const items = records.filter((r) => r.rua === streetName);
-        const isActive = selectedStreetFilter === streetName;
-        const posCounts = {};
-        items.forEach((it) => {
-          const p = (it.posicao || "-").toUpperCase();
-          posCounts[p] = (posCounts[p] || 0) + 1;
-        });
+      const streetsGrid = el("streetsMapGrid");
+      streetsGrid.innerHTML = "";
+      STREETS.forEach((streetName) => {
+        streetsGrid.appendChild(buildLocationCard(streetName, false));
+      });
 
-        const posEntries = Object.entries(posCounts).sort((a, b) => a[0].localeCompare(b[0]));
-
-        const card = document.createElement("button");
-        card.type = "button";
-        card.className = `text-left rounded-xl p-4 border transition flex flex-col justify-between gap-3 ${
-          isActive
-            ? "bg-cyan-600/20 border-cyan-400"
-            : "bg-slate-950 border-slate-800 hover:border-slate-600"
-        }`;
-        card.innerHTML = `
-          <div class="w-full flex items-center justify-between">
-            <span class="font-bold text-white">${streetName}</span>
-            <span class="text-xs px-2 py-0.5 rounded-full ${items.length ? "bg-cyan-500/20 text-cyan-300" : "bg-slate-800 text-slate-500"}">
-              ${items.length} NF(s)
-            </span>
-          </div>
-          <div class="flex flex-wrap gap-1.5">
-            ${
-              posEntries.length
-                ? posEntries.map(([pos, qty]) =>
-                    `<span class="text-[11px] px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-slate-200 font-semibold">${pos}: ${qty}</span>`
-                  ).join("")
-                : '<span class="text-xs text-slate-600">Rua vazia</span>'
-            }
-          </div>
-        `;
-        card.addEventListener("click", () => {
-          selectedStreetFilter = selectedStreetFilter === streetName ? "" : streetName;
-          el("streetFilter").value = selectedStreetFilter;
-          renderAll();
-        });
-        grid.appendChild(card);
+      const corridorsGrid = el("corridorsMapGrid");
+      corridorsGrid.innerHTML = "";
+      CORRIDORS.forEach((corridorName) => {
+        corridorsGrid.appendChild(buildLocationCard(corridorName, true));
       });
     }
 
     function renderTable() {
       const filtered = getFilteredRecords();
-      const hasFilter = Boolean(selectedStreetFilter || selectedPositionFilter || (el("searchInput").value || "").trim());
+      const hasFilter = Boolean(selectedLocationFilter || selectedPositionFilter || (el("searchInput").value || "").trim());
       el("btnClearFilters").classList.toggle("hidden", !hasFilter);
       el("filterSummary").textContent = hasFilter
         ? `Exibindo ${filtered.length} de ${records.length} registro(s) (filtrado)`
@@ -267,15 +321,17 @@
       }
 
       tbody.innerHTML = filtered
-        .map(
-          (r) => `
+        .map((r) => {
+          const isCorr = CORRIDORS.includes(r.rua);
+          const locColor = isCorr ? "text-amber-300 font-semibold" : "text-white";
+          return `
         <tr class="hover:bg-slate-800/40 transition">
           <td class="py-2.5 px-3 font-bold text-emerald-300">${r.nf || "-"}</td>
-          <td class="py-2.5 px-3 text-white">${r.rua || "-"}</td>
+          <td class="py-2.5 px-3 ${locColor}">${r.rua || "-"}</td>
           <td class="py-2.5 px-3 font-semibold text-cyan-300">${r.posicao || "-"}</td>
           <td class="py-2.5 px-3 text-slate-300">${r.observacao || "-"}</td>
-        </tr>`
-        )
+        </tr>`;
+        })
         .join("");
     }
 
@@ -312,7 +368,7 @@
 
           parsed.push({
             nf,
-            rua: normalizeStreetLabel(ruaRaw),
+            rua: normalizeLocationLabel(ruaRaw),
             observacao,
             posicao
           });
@@ -344,11 +400,11 @@
         alert("Não há dados para exportar com o filtro atual.");
         return;
       }
-      const lines = ["NF,RUA,OBSERVACAO,POSICAO"];
+      const lines = ["NF,RUA_CORREDOR,OBSERVACAO,POSICAO"];
       rowsToExport.forEach((r) => {
-        const ruaNum = extractStreetNumber(r.rua);
+        const locVal = exportLocationValue(r.rua);
         const esc = (v) => `"${String(v || "").replace(/"/g, '""')}"`;
-        lines.push(`${esc(r.nf)},${esc(ruaNum)},${esc(r.observacao)},${esc(r.posicao || "")}`);
+        lines.push(`${esc(r.nf)},${esc(locVal)},${esc(r.observacao)},${esc(r.posicao || "")}`);
       });
       const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
@@ -362,8 +418,8 @@
 
     el("searchInput").addEventListener("input", renderTable);
 
-    el("streetFilter").addEventListener("change", (e) => {
-      selectedStreetFilter = e.target.value;
+    el("locationFilter").addEventListener("change", (e) => {
+      selectedLocationFilter = e.target.value;
       renderAll();
     });
 
@@ -373,10 +429,10 @@
     });
 
     el("btnClearFilters").addEventListener("click", () => {
-      selectedStreetFilter = "";
+      selectedLocationFilter = "";
       selectedPositionFilter = "";
       el("searchInput").value = "";
-      el("streetFilter").value = "";
+      el("locationFilter").value = "";
       el("positionFilter").value = "";
       renderAll();
     });
