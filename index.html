@@ -3,890 +3,716 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Endereçamento de Devolução - OCR (9 Ruas)</title>
+  <title>Endereçamento de Devolução — 6 Ruas + 5 Corredores</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen">
-  <div class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+  <div class="max-w-7xl mx-auto px-4 py-6 space-y-6">
     <!-- Cabeçalho -->
     <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-slate-900 border border-slate-800 rounded-2xl p-5">
       <div>
-        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mb-2">
-          <span>Toque na Foto + OCR Negrito</span>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-red-500/15 text-red-300 border border-red-500/30 mb-2">
+          <span>Operador</span>
           <span>•</span>
-          <span>9 Ruas • Posições A–Z</span>
+          <span>6 Ruas + 5 Corredores (A–E)</span>
+          <span>•</span>
+          <span>Posições A–Z</span>
         </div>
-        <h1 class="text-2xl font-bold text-white">Endereçamento de Devolução — NF via OCR</h1>
-        <p class="text-sm text-slate-400">Toque direto no número da NF na imagem ou use a leitura automática, escolha a rua (01 a 09) e a posição (A a Z) e envie ao Google Sheets.</p>
+        <h1 class="text-2xl font-bold text-white">Controle &amp; Endereçamento de Devolução</h1>
+        <p class="text-sm text-slate-400">Lance, mova ou dê baixa em NFs nas 6 ruas principais ou nos 5 corredores de apoio (A–E) com sincronização direta no Google Sheets.</p>
       </div>
 
       <div class="flex flex-wrap gap-2">
-        <button id="btnOpenSheets" type="button" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
-          Google Sheets
+        <button id="btnSyncStock" type="button" class="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-semibold transition">
+          Sincronizar Estoque
         </button>
-        <button id="btnExportCsv" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold border border-slate-700 transition">
+        <button id="btnExportCsv" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition">
           Exportar CSV
         </button>
-        <button id="btnResetStreets" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 text-sm font-semibold border border-slate-700 transition">
-          Resetar 9 Ruas
+        <button id="btnToggleConfig" type="button" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold border border-slate-700 transition">
+          Google Sheets
         </button>
       </div>
     </header>
 
-    <!-- Painel Google Sheets -->
-    <section id="sheetsPanel" class="hidden bg-slate-900 border border-indigo-500/40 rounded-2xl p-5 space-y-4">
+    <!-- Painel de Configuração do Google Sheets -->
+    <section id="configPanel" class="hidden bg-slate-900 border border-cyan-500/40 rounded-2xl p-5 space-y-3">
       <div class="flex items-center justify-between">
         <div>
-          <h2 class="text-lg font-bold text-white">Integração Direta com Google Sheets (NF | RUA | OBSERVAÇÃO | POSIÇÃO)</h2>
-          <p class="text-xs text-slate-400">Use a URL terminada em <code>/exec</code> de uma <strong>Nova implantação &gt; App da Web</strong> com acesso <strong>Qualquer pessoa</strong>.</p>
+          <h2 class="text-base font-bold text-white">Integração com Google Apps Script (/exec)</h2>
+          <p class="text-xs text-slate-400">Cole a URL terminada em <code>/exec</code> da sua implantação do Apps Script para gravar nas colunas A–D (NF, RUA/CORREDOR, OBSERVAÇÃO, POSIÇÃO).</p>
         </div>
-        <button id="btnCloseSheets" type="button" class="text-slate-400 hover:text-white text-sm px-2 py-1">Fechar ✕</button>
+        <button id="btnCloseConfig" type="button" class="text-slate-400 hover:text-white text-sm px-2 py-1">Fechar ✕</button>
       </div>
-
-      <div class="grid md:grid-cols-4 gap-3">
-        <input id="sheetsUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="md:col-span-2 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500" />
-        <button id="btnSaveSheetsUrl" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition">
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <input id="sheetsUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500" />
+        <button id="btnSaveUrl" type="button" class="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-semibold transition">
           Salvar &amp; Ativar
         </button>
-        <button id="btnTestSheets" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700 text-sm font-semibold transition">
+        <button id="btnTestUrl" type="button" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold border border-slate-700 transition">
           Testar Conexão
         </button>
       </div>
-      <div id="sheetsDiagnosticText" class="text-xs text-slate-400"></div>
+      <p id="configFeedback" class="text-xs text-slate-400"></p>
     </section>
 
-    <!-- Grade principal: OCR + Endereçamento -->
-    <div class="grid lg:grid-cols-12 gap-6">
-      <!-- Captura & OCR -->
-      <section class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-        <div class="flex items-center justify-between gap-2 flex-wrap">
-          <h2 class="text-lg font-bold text-white">1. Leitura da Etiqueta (OCR)</h2>
-          <div class="flex items-center gap-1.5">
-            <button id="btnRotate90" type="button" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">
-              Girar 90°
-            </button>
-            <button id="btnToggleBoldFilter" type="button" class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-              Filtro Negrito: ATIVO
-            </button>
-          </div>
-        </div>
+    <!-- Status / KPIs -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-xs font-semibold text-slate-400 uppercase">Total de Volumes (NFs)</div>
+        <div id="kpiTotal" class="text-3xl font-bold text-white mt-1">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-xs font-semibold text-slate-400 uppercase">Ruas Ocupadas</div>
+        <div id="kpiStreets" class="text-3xl font-bold text-cyan-300 mt-1">0 / 6</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-xs font-semibold text-slate-400 uppercase">Corredores Ocupados</div>
+        <div id="kpiCorridors" class="text-3xl font-bold text-amber-300 mt-1">0 / 5</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-xs font-semibold text-slate-400 uppercase">Status de Sincronização</div>
+        <div id="kpiPending" class="text-sm font-bold text-emerald-300 mt-2">Tudo sincronizado</div>
+        <div id="syncStatusText" class="text-xs text-slate-400 mt-1">Pronto para operar.</div>
+      </div>
+    </section>
 
-        <div class="grid grid-cols-2 gap-2.5">
-          <label class="cursor-pointer flex items-center justify-center gap-2 px-3 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold text-center transition">
-            <span>Tirar Foto (Câmera)</span>
-            <input id="cameraCaptureInput" type="file" accept="image/*" capture="environment" class="hidden" />
-          </label>
-          <label class="cursor-pointer flex items-center justify-center gap-2 px-3 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold border border-slate-700 text-center transition">
-            <span>Enviar Foto / Galeria</span>
-            <input id="galleryInput" type="file" accept="image/*" class="hidden" />
-          </label>
-        </div>
-
-        <div class="relative bg-slate-950 border border-slate-800 rounded-xl overflow-hidden min-h-[220px] flex items-center justify-center">
-          <canvas id="previewCanvas" class="max-w-full max-h-[340px] hidden cursor-crosshair touch-none"></canvas>
-          <div id="emptyPreview" class="text-center p-6 text-slate-500 text-sm">
-            Tire uma foto ou envie uma etiqueta. Depois, <strong class="text-slate-300">toque direto em cima do número da NF</strong> na imagem para preencher o campo.
-          </div>
-        </div>
-
-        <div id="ocrStatus" class="text-xs text-slate-400">Aguardando imagem da etiqueta...</div>
-
-        <div>
-          <span class="text-xs font-semibold text-slate-400 block mb-1.5">Números detectados (toque para escolher):</span>
-          <div id="candidatesList" class="flex flex-wrap gap-2">
-            <span class="text-xs text-slate-500">Nenhum candidato ainda</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- Formulário de Endereçamento -->
-      <section class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-        <h2 class="text-lg font-bold text-white">2. Confirmar NF e Endereçar na Rua e Posição</h2>
-
-        <div class="grid sm:grid-cols-2 gap-4">
-          <div>
-            <label for="nfInput" class="block text-xs font-semibold text-slate-300 mb-1">Número da NF / NR *</label>
-            <input id="nfInput" type="text" inputmode="numeric" placeholder="Ex.: 860664" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-lg font-bold text-emerald-300 focus:outline-none focus:border-emerald-500" />
-          </div>
-
-          <div>
-            <label for="selectedStreetLabel" class="block text-xs font-semibold text-slate-300 mb-1">Rua e Posição Selecionada *</label>
-            <input id="selectedStreetLabel" type="text" readonly class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-lg font-bold text-white" />
-          </div>
-        </div>
-
-        <!-- Grade 3x3 das 9 ruas -->
-        <div>
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-xs font-semibold text-slate-300">Selecione a Rua (01 a 09):</span>
-            <span id="totalVolumesBadge" class="text-xs text-slate-400">0 volumes endereçados</span>
-          </div>
-          <div id="streetSelectorGrid" class="grid grid-cols-3 gap-2.5"></div>
-        </div>
-
-        <!-- Seletor de Posição A a Z -->
-        <div>
-          <span class="block text-xs font-semibold text-slate-300 mb-2">Selecione a Posição na Rua (A a Z):</span>
-          <div id="positionSelectorGrid" class="grid grid-cols-6 sm:grid-cols-9 gap-1.5"></div>
-        </div>
-
-        <!-- Observação + Chips rápidos -->
-        <div>
-          <label for="obsInput" class="block text-xs font-semibold text-slate-300 mb-1">Observação</label>
-          <input id="obsInput" type="text" placeholder="Ex.: Avaria caixa externa, falta volume..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500" />
-          <div class="flex flex-wrap gap-1.5 mt-2">
-            <button type="button" data-obs="Avaria" class="obs-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700">Avaria</button>
-            <button type="button" data-obs="Falta" class="obs-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700">Falta</button>
-            <button type="button" data-obs="Recusa Total" class="obs-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700">Recusa Total</button>
-            <button type="button" data-obs="Ag. Coleta" class="obs-chip px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 border border-slate-700">Ag. Coleta</button>
-          </div>
-        </div>
-
-        <div id="addressConfirmBanner" class="hidden rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-2.5 text-sm font-semibold text-emerald-200"></div>
-
-        <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
-          <div id="syncStatusText" class="text-xs text-slate-400">Google Sheets: não configurado (salvo localmente)</div>
-          <button id="btnSaveAddress" type="button" class="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow transition">
-            Salvar e Enviar para Rua
-          </button>
-        </div>
-      </section>
-    </div>
-
-    <!-- Mapa das 9 Ruas -->
+    <!-- Formulário de Lançamento -->
     <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <h2 class="text-lg font-bold text-white">1. Lançar Nova NF</h2>
+      <form id="entryForm" class="grid sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+        <div>
+          <label for="nfInput" class="block text-xs font-semibold text-slate-400 mb-1">Número da NF *</label>
+          <input id="nfInput" type="text" required placeholder="Ex: 123456" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-red-500" />
+        </div>
+
+        <div>
+          <label for="locationInput" class="block text-xs font-semibold text-slate-400 mb-1">Rua / Corredor *</label>
+          <select id="locationInput" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-red-500"></select>
+        </div>
+
+        <div>
+          <label for="positionInput" class="block text-xs font-semibold text-slate-400 mb-1">Posição (A–Z) *</label>
+          <select id="positionInput" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-red-500"></select>
+        </div>
+
+        <div>
+          <label for="obsInput" class="block text-xs font-semibold text-slate-400 mb-1">Observação</label>
+          <input id="obsInput" type="text" placeholder="Ex: Avaria, sem caixa..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-red-500" />
+        </div>
+
+        <button id="btnSubmitEntry" type="submit" style="background-color: rgb(220, 0, 4);" class="w-full px-4 py-2.5 rounded-xl hover:opacity-90 text-white text-sm font-bold transition">
+          Salvar NF
+        </button>
+      </form>
+    </section>
+
+    <!-- Mapa Visual das 6 Ruas + 5 Corredores -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <h2 class="text-lg font-bold text-white">3. Mapa das Ruas de Devolução (9 Ruas)</h2>
-        <button id="btnRetryQueue" type="button" class="hidden px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold">
-          Reenviar Pendentes
+        <h2 class="text-lg font-bold text-white">2. Mapa de Endereços (Clique para filtrar)</h2>
+        <button id="btnClearFilters" type="button" class="text-xs font-semibold text-cyan-400 hover:text-cyan-300 hidden">
+          Limpar filtros
         </button>
       </div>
-      <div id="streetsMapGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+      <div class="space-y-3">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-cyan-300">Ruas Principais (01 a 06)</h3>
+        <div id="streetsMapGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+
+      <div class="space-y-3 pt-2 border-t border-slate-800">
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-amber-300">Corredores de Apoio / Transbordo (A até E)</h3>
+        <div id="corridorsMapGrid" class="grid sm:grid-cols-2 lg:grid-cols-5 gap-4"></div>
+      </div>
     </section>
 
-    <!-- Histórico -->
+    <!-- Tabela de Estoque com Ações (Mover / Baixa) -->
     <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <h2 class="text-lg font-bold text-white">4. Histórico de Endereçamentos</h2>
-        <input id="searchHistoryInput" type="search" placeholder="Buscar por NF, rua, posição ou observação..." class="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white w-full sm:w-80" />
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-white">3. Estoque Atual &amp; Histórico</h2>
+          <p id="filterSummary" class="text-xs text-slate-400">Exibindo 0 registro(s)</p>
+        </div>
+
+        <div class="grid sm:grid-cols-3 gap-2.5 w-full lg:w-auto">
+          <input id="searchInput" type="search" placeholder="Buscar NF, observação..." class="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-cyan-500 sm:w-56" />
+          <select id="locationFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+            <option value="">Todas Ruas/Corredores</option>
+          </select>
+          <select id="positionFilter" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500">
+            <option value="">Todas as Posições</option>
+          </select>
+        </div>
       </div>
+
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse text-sm">
           <thead>
             <tr class="border-b border-slate-800 text-slate-400 text-xs uppercase">
               <th class="py-2.5 px-3">NF</th>
-              <th class="py-2.5 px-3">RUA</th>
+              <th class="py-2.5 px-3">RUA / CORREDOR</th>
               <th class="py-2.5 px-3">POSIÇÃO</th>
               <th class="py-2.5 px-3">OBSERVAÇÃO</th>
               <th class="py-2.5 px-3">STATUS</th>
               <th class="py-2.5 px-3 text-right">AÇÕES</th>
             </tr>
           </thead>
-          <tbody id="historyTableBody" class="divide-y divide-slate-800/70"></tbody>
+          <tbody id="stockTableBody" class="divide-y divide-slate-800/70"></tbody>
         </table>
       </div>
     </section>
   </div>
 
+  <!-- Modal Mover NF -->
+  <div id="moveModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 w-full max-w-md space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white">Mover NF <span id="moveModalNf" class="text-emerald-300"></span></h3>
+        <button id="btnCloseMoveModal" type="button" class="text-slate-400 hover:text-white text-sm">✕</button>
+      </div>
+      <div class="space-y-3">
+        <div>
+          <label for="moveLocationInput" class="block text-xs font-semibold text-slate-400 mb-1">Nova Rua / Corredor</label>
+          <select id="moveLocationInput" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500"></select>
+        </div>
+        <div>
+          <label for="movePositionInput" class="block text-xs font-semibold text-slate-400 mb-1">Nova Posição (A–Z)</label>
+          <select id="movePositionInput" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500"></select>
+        </div>
+        <div>
+          <label for="moveObsInput" class="block text-xs font-semibold text-slate-400 mb-1">Observação</label>
+          <input id="moveObsInput" type="text" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btnCancelMove" type="button" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold">Cancelar</button>
+        <button id="btnConfirmMove" type="button" class="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-semibold">Confirmar Movimentação</button>
+      </div>
+    </div>
+  </div>
+
   <script>
-    const DEFAULT_STREETS = Array.from({ length: 9 }, (_, i) => `Rua ${String(i + 1).padStart(2, "0")}`);
+    // =========================================================================
+    // CONFIGURAÇÃO PRINCIPAL
+    // Cole sua URL /exec abaixo se quiser deixar fixo para todos os aparelhos:
+    // =========================================================================
+    const DEFAULT_SHEETS_URL = "";
+    const SHEET_ID = "1P2kFDCIXGXmaxkXRQnolL2SLzIe8wzFgYoJ9z46gNoQ";
+    const SHEET_GID = "0"; // 1ª aba (troque se os dados estiverem em outra aba)
+
+    const STREETS = Array.from({ length: 6 }, (_, i) => `Rua ${String(i + 1).padStart(2, "0")}`);
+    const CORRIDORS = ["A", "B", "C", "D", "E"].map((letter) => `Corredor ${letter}`);
     const POSITIONS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+
     const STORAGE_KEYS = {
-      STREETS: "devolucao_9ruas_streets_v1",
-      RECORDS: "devolucao_9ruas_records_v1",
-      SHEETS_URL: "devolucao_9ruas_sheets_url_v1"
+      RECORDS: "enderecamento_records_v4",
+      SHEETS_URL: "enderecamento_sheets_url_v4"
     };
 
     function safeJsonParse(key, fallback) {
       try {
         const raw = localStorage.getItem(key);
         if (!raw) return fallback;
-        const parsed = JSON.parse(raw);
-        return parsed ?? fallback;
+        return JSON.parse(raw) ?? fallback;
       } catch (_) {
         return fallback;
       }
     }
 
-    let streets = safeJsonParse(STORAGE_KEYS.STREETS, [...DEFAULT_STREETS]);
-    if (!Array.isArray(streets) || streets.length !== 9) {
-      streets = [...DEFAULT_STREETS];
-    }
-
-    const parsedRecords = safeJsonParse(STORAGE_KEYS.RECORDS, []);
-    let records = Array.isArray(parsedRecords) ? parsedRecords : [];
-    let sheetsUrl = String(localStorage.getItem(STORAGE_KEYS.SHEETS_URL) || "").trim();
-    let selectedStreet = streets[0];
-    let selectedPosition = POSITIONS[0];
-    let boldFilterActive = true;
-    let currentRotationDeg = -90;
-    let lastImageSource = null;
-    let lastRotatedCanvas = null;
-    let lastOcrWords = [];
-    let isReadingCrop = false;
-    let confirmBannerTimer = null;
+    let sheetsUrl = String(localStorage.getItem(STORAGE_KEYS.SHEETS_URL) || DEFAULT_SHEETS_URL).trim();
+    let records = safeJsonParse(STORAGE_KEYS.RECORDS, []);
+    if (!Array.isArray(records)) records = [];
+    let selectedLocationFilter = "";
+    let selectedPositionFilter = "";
+    let moveTargetId = null;
 
     const el = (id) => document.getElementById(id);
 
-    function showAddressConfirmation(nf, rua, posicao, syncStatus) {
-      const banner = el("addressConfirmBanner");
-      const destinoLabel = syncStatus === "synced"
-        ? "enviada ao Google Sheets"
-        : syncStatus === "pending"
-          ? "salva localmente (envio ao Sheets pendente)"
-          : "salva localmente";
-      banner.textContent = `Confirmado: NF ${nf} endereçada para ${rua} - Posição ${posicao} (${destinoLabel}).`;
-      banner.classList.remove("hidden");
-      if (confirmBannerTimer) clearTimeout(confirmBannerTimer);
-      confirmBannerTimer = setTimeout(() => {
-        banner.classList.add("hidden");
-      }, 6000);
-    }
-
-    function extractStreetNumber(streetName) {
-      const match = String(streetName || "").match(/\d+/);
-      return match ? String(Number(match[0])) : String(streetName || "").trim();
-    }
-
     function saveState() {
       try {
-        localStorage.setItem(STORAGE_KEYS.STREETS, JSON.stringify(streets));
         localStorage.setItem(STORAGE_KEYS.RECORDS, JSON.stringify(records));
       } catch (_) {}
-    }
-
-    function updateSyncStatus() {
-      const pendingCount = records.filter((r) => r && r.syncStatus === "pending").length;
-      el("btnRetryQueue").classList.toggle("hidden", pendingCount === 0);
-      if (!sheetsUrl) {
-        el("syncStatusText").textContent = "Google Sheets: não configurado (salvo localmente)";
-      } else if (pendingCount > 0) {
-        el("syncStatusText").textContent = `Google Sheets: ${pendingCount} envio(s) pendente(s) de sincronização`;
-      } else {
-        el("syncStatusText").textContent = "Google Sheets: conectado (/exec)";
-      }
     }
 
     function isValidExecUrl(url) {
       return /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec(?:\?.*)?$/i.test((url || "").trim());
     }
 
-    async function sendToSheets(payload) {
-      const cleanUrl = (sheetsUrl || "").trim();
-      if (!cleanUrl) return "local";
-      if (!isValidExecUrl(cleanUrl)) {
-        el("sheetsDiagnosticText").textContent = "A URL deve terminar em /exec (App da Web), não em /dev ou /library.";
-        return "pending";
-      }
-      const normalizedPayload = {
-        ...payload,
-        rua: payload.rua !== undefined ? extractStreetNumber(payload.rua) : undefined,
-        posicao: payload.posicao !== undefined ? String(payload.posicao).trim().toUpperCase() : undefined
-      };
-      try {
-        await fetch(cleanUrl, {
-          method: "POST",
-          mode: "no-cors",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify(normalizedPayload)
-        });
-        return "synced";
-      } catch (e) {
-        return "pending";
-      }
+    function normalizeLocationLabel(val) {
+      const raw = String(val || "").trim();
+      if (!raw) return "";
+
+      const corrMatch = raw.match(/^(?:corredor|corr|c)\s*([a-e])$/i);
+      if (corrMatch) return `Corredor ${corrMatch[1].toUpperCase()}`;
+
+      if (/^[a-e]$/i.test(raw)) return `Corredor ${raw.toUpperCase()}`;
+
+      const numMatch = raw.match(/\d+/);
+      if (numMatch) return `Rua ${String(Number(numMatch[0])).padStart(2, "0")}`;
+
+      return raw;
     }
 
-    function buildRotatedCanvas(img, angleDeg, maxWidth = 1200) {
-      const norm = ((angleDeg % 360) + 360) % 360;
-      const swap = norm === 90 || norm === 270;
-      const srcW = swap ? img.height : img.width;
-      const srcH = swap ? img.width : img.height;
-      const scale = Math.min(1, maxWidth / srcW);
-
-      const outCanvas = document.createElement("canvas");
-      outCanvas.width = Math.round(srcW * scale);
-      outCanvas.height = Math.round(srcH * scale);
-      const ctx = outCanvas.getContext("2d");
-
-      ctx.save();
-      ctx.translate(outCanvas.width / 2, outCanvas.height / 2);
-      ctx.rotate((norm * Math.PI) / 180);
-      const drawW = img.width * scale;
-      const drawH = img.height * scale;
-      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
-      ctx.restore();
-      return outCanvas;
+    function formatLocationForSheets(label) {
+      const val = String(label || "").trim();
+      if (/^corredor\s+[a-e]$/i.test(val)) return val;
+      const match = val.match(/\d+/);
+      return match ? String(Number(match[0])) : val;
     }
 
-    function isNoiseNumber(digits, rawToken, fullText) {
-      if (!digits || digits.length < 4 || digits.length > 9) return true;
-      if (/^\d{5}-\d{3}$/.test(rawToken)) return true;
-      if (/\d{1,2}\/\d{1,2}/.test(rawToken)) return true;
-      if (/\d{1,2}:\d{2}/.test(rawToken)) return true;
-      const idx = fullText.indexOf(rawToken || "");
-      const before = idx > 0 ? fullText.slice(Math.max(0, idx - 12), idx) : "";
-      if (/\b(PED|PEDIDO)\b/i.test(before)) return true;
-      return false;
-    }
-
-    function measureBoldScore(ctx, bbox) {
-      const x0 = Math.max(0, Math.floor(bbox.x0));
-      const y0 = Math.max(0, Math.floor(bbox.y0));
-      const w = Math.max(1, Math.min(ctx.canvas.width - x0, Math.floor(bbox.x1 - bbox.x0)));
-      const h = Math.max(1, Math.min(ctx.canvas.height - y0, Math.floor(bbox.y1 - bbox.y0)));
-      const imgData = ctx.getImageData(x0, y0, w, h).data;
-
-      let darkPixels = 0;
-      const totalPixels = w * h;
-      for (let i = 0; i < imgData.length; i += 4) {
-        const lum = 0.299 * imgData[i] + 0.587 * imgData[i + 1] + 0.114 * imgData[i + 2];
-        if (lum < 125) darkPixels++;
-      }
-      const density = darkPixels / Math.max(1, totalPixels);
-      const heightScore = h / 22;
-      return density * 100 + heightScore * 16;
-    }
-
-    function drawPreviewFromCanvas(sourceCanvas, highlightRect, isTapMarker = false) {
-      const preview = el("previewCanvas");
-      const ctx = preview.getContext("2d");
-      const maxW = 540;
-      const scale = Math.min(1, maxW / sourceCanvas.width);
-      preview.width = Math.round(sourceCanvas.width * scale);
-      preview.height = Math.round(sourceCanvas.height * scale);
-      ctx.drawImage(sourceCanvas, 0, 0, preview.width, preview.height);
-
-      if (highlightRect) {
-        const x = highlightRect.x0 * scale;
-        const y = highlightRect.y0 * scale;
-        const w = (highlightRect.x1 - highlightRect.x0) * scale;
-        const h = (highlightRect.y1 - highlightRect.y0) * scale;
-        ctx.strokeStyle = isTapMarker ? "#38bdf8" : "#10b981";
-        ctx.lineWidth = 3;
-        ctx.strokeRect(x, y, w, h);
-      }
-      preview.classList.remove("hidden");
-      el("emptyPreview").classList.add("hidden");
-    }
-
-    async function readCroppedRegionAt(clientX, clientY) {
-      if (!lastRotatedCanvas || isReadingCrop) return;
-      const preview = el("previewCanvas");
-      const rect = preview.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-
-      const relX = (clientX - rect.left) / rect.width;
-      const relY = (clientY - rect.top) / rect.height;
-      if (relX < 0 || relX > 1 || relY < 0 || relY > 1) return;
-
-      const cx = relX * lastRotatedCanvas.width;
-      const cy = relY * lastRotatedCanvas.height;
-
-      const cropW = Math.min(lastRotatedCanvas.width, Math.round(lastRotatedCanvas.width * 0.34));
-      const cropH = Math.min(lastRotatedCanvas.height, Math.round(lastRotatedCanvas.height * 0.16));
-      const x0 = Math.max(0, Math.round(cx - cropW / 2));
-      const y0 = Math.max(0, Math.round(cy - cropH / 2));
-      const actualW = Math.min(lastRotatedCanvas.width - x0, cropW);
-      const actualH = Math.min(lastRotatedCanvas.height - y0, cropH);
-
-      const cropCanvas = document.createElement("canvas");
-      cropCanvas.width = actualW * 2;
-      cropCanvas.height = actualH * 2;
-      const cCtx = cropCanvas.getContext("2d");
-      cCtx.imageSmoothingEnabled = true;
-      cCtx.drawImage(lastRotatedCanvas, x0, y0, actualW, actualH, 0, 0, cropCanvas.width, cropCanvas.height);
-
-      drawPreviewFromCanvas(lastRotatedCanvas, { x0, y0, x1: x0 + actualW, y1: y0 + actualH }, true);
-      isReadingCrop = true;
-      el("ocrStatus").textContent = "Lendo número no ponto tocado...";
-
-      try {
-        const worker = await Tesseract.createWorker("por");
-        await worker.setParameters({ tessedit_char_whitelist: "0123456789" });
-        const { data } = await worker.recognize(cropCanvas);
-        await worker.terminate();
-
-        const rawText = (data.text || "").trim();
-        const tokens = rawText
-          .split(/\s+/)
-          .map((t) => t.replace(/\D/g, ""))
-          .filter((d) => d.length >= 4 && d.length <= 9);
-
-        const chosen = tokens.sort((a, b) => b.length - a.length)[0] || rawText.replace(/\D/g, "");
-        if (chosen) {
-          el("nfInput").value = chosen;
-          el("nfInput").focus();
-          el("ocrStatus").textContent = `NF capturada no toque: ${chosen} (toque em outro ponto se quiser ajustar)`;
-        } else {
-          el("nfInput").focus();
-          el("ocrStatus").textContent = "Não saiu dígito nítido nesse toque. Tente tocar mais centralizado ou digite no campo NF.";
-        }
-      } catch (err) {
-        el("ocrStatus").textContent = "Erro ao ler ponto tocado: " + err.message;
-      } finally {
-        isReadingCrop = false;
-      }
-    }
-
-    async function processCurrentImage() {
-      if (!lastImageSource) return;
-      lastRotatedCanvas = buildRotatedCanvas(lastImageSource, currentRotationDeg, 1200);
-      drawPreviewFromCanvas(lastRotatedCanvas, null);
-      el("ocrStatus").textContent = `Lendo etiqueta (${currentRotationDeg}°) ou toque direto no número da NF...`;
-
-      try {
-        const worker = await Tesseract.createWorker("por");
-        const { data } = await worker.recognize(lastRotatedCanvas);
-        await worker.terminate();
-
-        const rCtx = lastRotatedCanvas.getContext("2d");
-        const fullText = data.text || "";
-
-        const words = (data.words || [])
-          .map((w) => {
-            const digits = (w.text || "").replace(/\D/g, "");
-            const idx = fullText.indexOf(w.text || "");
-            const contextBefore = idx > 0 ? fullText.slice(Math.max(0, idx - 12), idx) : "";
-            const isPed = /\bPED/i.test(contextBefore);
-            const score = measureBoldScore(rCtx, w.bbox) - (isPed ? 45 : 0);
-            return {
-              text: w.text,
-              digits,
-              bbox: w.bbox,
-              score,
-              noise: isPed || isNoiseNumber(digits, w.text, fullText)
-            };
-          })
-          .filter((item) => !item.noise);
-
-        const scoresSorted = words.map((w) => w.score).sort((a, b) => a - b);
-        const medianScore = scoresSorted.length ? scoresSorted[Math.floor(scoresSorted.length / 2)] : 0;
-
-        const filtered = boldFilterActive
-          ? words.filter((w) => w.score >= medianScore * 0.95)
-          : words;
-
-        lastOcrWords = (filtered.length ? filtered : words).sort((a, b) => b.score - a.score);
-        renderCandidates(lastOcrWords);
-
-        if (lastOcrWords.length > 0) {
-          const best = lastOcrWords[0];
-          el("nfInput").value = best.digits;
-          drawPreviewFromCanvas(lastRotatedCanvas, best, false);
-          el("ocrStatus").textContent = `NF detectada: ${best.digits} — ou toque direto em qualquer número na imagem.`;
-        } else {
-          el("ocrStatus").textContent = "Toque direto em cima do número da NF na foto para ler ou digite no campo.";
-        }
-      } catch (err) {
-        el("ocrStatus").textContent = "Erro no OCR automático. Toque direto no número da NF na foto: " + err.message;
-      }
-    }
-
-    function loadFile(file) {
-      const img = new Image();
-      img.onload = () => {
-        lastImageSource = img;
-        currentRotationDeg = -90;
-        processCurrentImage();
-      };
-      img.src = URL.createObjectURL(file);
-    }
-
-    function renderCandidates(list) {
-      const container = el("candidatesList");
-      if (!list.length) {
-        container.innerHTML = '<span class="text-xs text-slate-500">Toque direto no número da NF na imagem</span>';
-        return;
-      }
-      container.innerHTML = "";
-      list.slice(0, 6).forEach((item) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-emerald-600 text-xs font-bold text-emerald-300 hover:text-white border border-slate-700 transition";
-        btn.textContent = item.digits;
-        btn.addEventListener("click", () => {
-          el("nfInput").value = item.digits;
-          if (lastRotatedCanvas) {
-            drawPreviewFromCanvas(lastRotatedCanvas, item.bbox, false);
+    function parseCsvLine(line) {
+      const result = [];
+      let current = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        const next = line[i + 1];
+        if (char === '"') {
+          if (inQuotes && next === '"') {
+            current += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
           }
-        });
-        container.appendChild(btn);
-      });
+        } else if (char === "," && !inQuotes) {
+          result.push(current.trim());
+          current = "";
+        } else {
+          current += char;
+        }
+      }
+      result.push(current.trim());
+      return result;
     }
 
-    function renderPositions() {
-      const posGrid = el("positionSelectorGrid");
-      posGrid.innerHTML = "";
-      POSITIONS.forEach((pos) => {
-        const count = records.filter((r) => r.rua === selectedStreet && (r.posicao || "") === pos).length;
-        const isSelected = pos === selectedPosition;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.title = `Posição ${pos} (${count} NF(s))`;
-        btn.className = `py-2 px-1 rounded-lg border text-center transition ${
-          isSelected
-            ? "bg-indigo-600/30 border-indigo-400 text-white"
-            : "bg-slate-950 border-slate-800 hover:border-slate-600 text-slate-200"
-        }`;
-        btn.innerHTML = `<div class="font-bold text-xs">${pos}</div><div class="text-[10px] text-slate-400">${count}</div>`;
-        btn.addEventListener("click", () => {
-          selectedPosition = pos;
-          el("selectedStreetLabel").value = `${selectedStreet} - Posição ${selectedPosition}`;
-          renderPositions();
-        });
-        posGrid.appendChild(btn);
-      });
+    function populateLocationSelect(selectEl, includeAllOption = false) {
+      if (!selectEl) return;
+      const current = selectEl.value;
+      selectEl.innerHTML =
+        (includeAllOption ? '<option value="">Todas Ruas/Corredores</option>' : "") +
+        '<optgroup label="Ruas Principais (01 a 06)">' +
+        STREETS.map((s) => `<option value="${s}">${s}</option>`).join("") +
+        "</optgroup>" +
+        '<optgroup label="Corredores de Apoio (A a E)">' +
+        CORRIDORS.map((c) => `<option value="${c}">${c}</option>`).join("") +
+        "</optgroup>";
+      if (current) selectEl.value = current;
     }
 
-    function renderStreets() {
-      if (!streets.includes(selectedStreet)) selectedStreet = streets[0];
-      if (!POSITIONS.includes(selectedPosition)) selectedPosition = POSITIONS[0];
-      el("selectedStreetLabel").value = `${selectedStreet} - Posição ${selectedPosition}`;
-
-      const selectorGrid = el("streetSelectorGrid");
-      selectorGrid.innerHTML = "";
-      streets.forEach((streetName) => {
-        const count = records.filter((r) => r.rua === streetName).length;
-        const isSelected = streetName === selectedStreet;
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `p-3 rounded-xl border text-left transition ${
-          isSelected
-            ? "bg-emerald-600/20 border-emerald-400 text-white"
-            : "bg-slate-950 border-slate-800 hover:border-slate-600 text-slate-200"
-        }`;
-        btn.innerHTML = `<div class="font-bold text-sm">${streetName}</div><div class="text-xs text-slate-400">${count} NF(s)</div>`;
-        btn.addEventListener("click", () => {
-          selectedStreet = streetName;
-          renderStreets();
-        });
-        selectorGrid.appendChild(btn);
-      });
-
-      renderPositions();
-
-      const mapGrid = el("streetsMapGrid");
-      mapGrid.innerHTML = "";
-      streets.forEach((streetName, idx) => {
-        const items = records.filter((r) => r.rua === streetName);
-        const card = document.createElement("div");
-        card.className = "bg-slate-950 border border-slate-800 rounded-xl p-4 flex flex-col justify-between gap-3";
-        card.innerHTML = `
-          <div>
-            <div class="flex items-center justify-between mb-2">
-              <span class="font-bold text-white">${streetName}</span>
-              <span class="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">${items.length}</span>
-            </div>
-            <div class="space-y-1.5 max-h-44 overflow-y-auto">
-              ${
-                items.length
-                  ? items
-                      .map(
-                        (it) => `
-                  <div class="flex items-center justify-between gap-2 bg-slate-900 border border-slate-800/80 rounded-lg px-2.5 py-1.5 text-xs">
-                    <div class="truncate">
-                      <span class="font-bold text-emerald-300">${it.nf}</span>
-                      ${it.posicao ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-semibold">${it.posicao}</span>` : ""}
-                      ${it.observacao ? `<span class="text-slate-400 ml-1">• ${it.observacao}</span>` : ""}
-                    </div>
-                    <div class="flex items-center gap-2 shrink-0">
-                      <button type="button" data-move-id="${it.id}" class="text-indigo-400 hover:text-indigo-300 font-semibold">Mover</button>
-                      <button type="button" data-remove-id="${it.id}" class="text-rose-400 hover:text-rose-300 font-semibold">Baixa</button>
-                    </div>
-                  </div>`
-                      )
-                      .join("")
-                  : '<div class="text-xs text-slate-600">Rua vazia</div>'
-              }
-            </div>
-          </div>
-          <button type="button" data-rename-idx="${idx}" class="text-xs text-slate-400 hover:text-white text-left">Renomear rua</button>
-        `;
-        mapGrid.appendChild(card);
-      });
-
-      mapGrid.querySelectorAll("[data-move-id]").forEach((btn) => {
-        btn.addEventListener("click", () => moveRecord(btn.getAttribute("data-move-id")));
-      });
-
-      mapGrid.querySelectorAll("[data-remove-id]").forEach((btn) => {
-        btn.addEventListener("click", () => removeRecord(btn.getAttribute("data-remove-id")));
-      });
-
-      mapGrid.querySelectorAll("[data-rename-idx]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const i = Number(btn.getAttribute("data-rename-idx"));
-          const novo = prompt("Novo nome para a rua:", streets[i]);
-          if (novo && novo.trim()) {
-            const antigo = streets[i];
-            streets[i] = novo.trim();
-            records.forEach((r) => {
-              if (r.rua === antigo) r.rua = streets[i];
-            });
-            if (selectedStreet === antigo) selectedStreet = streets[i];
-            saveState();
-            renderAll();
-          }
-        });
-      });
-
-      el("totalVolumesBadge").textContent = `${records.length} volume(s) endereçado(s)`;
+    function populatePositionSelect(selectEl, includeAllOption = false) {
+      if (!selectEl) return;
+      const current = selectEl.value;
+      selectEl.innerHTML =
+        (includeAllOption ? '<option value="">Todas as Posições</option>' : "") +
+        POSITIONS.map((p) => `<option value="${p}">Posição ${p}</option>`).join("");
+      if (current) selectEl.value = current;
     }
 
-    function renderHistory() {
-      const term = (el("searchHistoryInput").value || "").trim().toLowerCase();
-      const tbody = el("historyTableBody");
-      const filtered = records.filter(
-        (r) =>
-          !term ||
-          String(r.nf).toLowerCase().includes(term) ||
-          String(r.rua).toLowerCase().includes(term) ||
+    function getFilteredRecords() {
+      const term = (el("searchInput").value || "").trim().toLowerCase();
+      return records.filter((r) => {
+        const locMatch = !selectedLocationFilter || r.rua === selectedLocationFilter;
+        const posMatch = !selectedPositionFilter || (r.posicao || "").toUpperCase() === selectedPositionFilter;
+        const termMatch = !term ||
+          String(r.nf || "").toLowerCase().includes(term) ||
+          String(r.rua || "").toLowerCase().includes(term) ||
           String(r.posicao || "").toLowerCase().includes(term) ||
-          String(r.observacao || "").toLowerCase().includes(term)
-      );
+          String(r.observacao || "").toLowerCase().includes(term);
+        return locMatch && posMatch && termMatch;
+      });
+    }
 
+    function renderKpis() {
+      el("kpiTotal").textContent = String(records.length);
+      const uniqueStreets = new Set(records.map((r) => r.rua).filter((r) => STREETS.includes(r)));
+      const uniqueCorridors = new Set(records.map((r) => r.rua).filter((r) => CORRIDORS.includes(r)));
+      el("kpiStreets").textContent = `${uniqueStreets.size} / 6`;
+      el("kpiCorridors").textContent = `${uniqueCorridors.size} / 5`;
+
+      const pendingCount = records.filter((r) => r.syncStatus === "pending").length;
+      if (pendingCount > 0) {
+        el("kpiPending").textContent = `${pendingCount} pendente(s)`;
+        el("kpiPending").className = "text-sm font-bold text-amber-300 mt-2";
+      } else {
+        el("kpiPending").textContent = "Tudo sincronizado";
+        el("kpiPending").className = "text-sm font-bold text-emerald-300 mt-2";
+      }
+    }
+
+    function buildLocationCard(locationName, isCorridor) {
+      const items = records.filter((r) => r.rua === locationName);
+      const isActive = selectedLocationFilter === locationName;
+      const posCounts = {};
+      items.forEach((it) => {
+        const p = (it.posicao || "-").toUpperCase();
+        posCounts[p] = (posCounts[p] || 0) + 1;
+      });
+
+      const posEntries = Object.entries(posCounts).sort((a, b) => a[0].localeCompare(b[0]));
+
+      const activeClass = isCorridor
+        ? "bg-amber-500/20 border-amber-400"
+        : "bg-cyan-600/20 border-cyan-400";
+      const badgeClass = items.length
+        ? (isCorridor ? "bg-amber-500/20 text-amber-300" : "bg-cyan-500/20 text-cyan-300")
+        : "bg-slate-800 text-slate-500";
+
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `text-left rounded-xl p-4 border transition flex flex-col justify-between gap-3 ${
+        isActive ? activeClass : "bg-slate-950 border-slate-800 hover:border-slate-600"
+      }`;
+      card.innerHTML = `
+        <div class="w-full flex items-center justify-between gap-2">
+          <span class="font-bold text-white">${locationName}</span>
+          <span class="text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${badgeClass}">
+            ${items.length} NF(s)
+          </span>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          ${
+            posEntries.length
+              ? posEntries.map(([pos, qty]) =>
+                  `<span class="text-[11px] px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-slate-200 font-semibold">${pos}: ${qty}</span>`
+                ).join("")
+              : `<span class="text-xs text-slate-600">${isCorridor ? "Corredor livre" : "Rua vazia"}</span>`
+          }
+        </div>
+      `;
+      card.addEventListener("click", () => {
+        selectedLocationFilter = selectedLocationFilter === locationName ? "" : locationName;
+        el("locationFilter").value = selectedLocationFilter;
+        renderAll();
+      });
+      return card;
+    }
+
+    function renderMap() {
+      const streetsGrid = el("streetsMapGrid");
+      streetsGrid.innerHTML = "";
+      STREETS.forEach((streetName) => streetsGrid.appendChild(buildLocationCard(streetName, false)));
+
+      const corridorsGrid = el("corridorsMapGrid");
+      corridorsGrid.innerHTML = "";
+      CORRIDORS.forEach((corridorName) => corridorsGrid.appendChild(buildLocationCard(corridorName, true)));
+    }
+
+    function renderTable() {
+      const filtered = getFilteredRecords();
+      const hasFilter = Boolean(selectedLocationFilter || selectedPositionFilter || (el("searchInput").value || "").trim());
+      el("btnClearFilters").classList.toggle("hidden", !hasFilter);
+      el("filterSummary").textContent = hasFilter
+        ? `Exibindo ${filtered.length} de ${records.length} registro(s) (filtrado)`
+        : `Exibindo ${filtered.length} registro(s)`;
+
+      const tbody = el("stockTableBody");
       if (!filtered.length) {
-        tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-500">Nenhum registro encontrado.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="py-8 text-center text-slate-500">Nenhum registro encontrado.</td></tr>';
         return;
       }
 
       tbody.innerHTML = filtered
-        .map(
-          (r) => `
-        <tr>
-          <td class="py-2.5 px-3 font-bold text-emerald-300">${r.nf}</td>
-          <td class="py-2.5 px-3 text-white">${r.rua}</td>
-          <td class="py-2.5 px-3 font-semibold text-indigo-300">${r.posicao || "-"}</td>
+        .map((r) => {
+          const isCorr = CORRIDORS.includes(r.rua);
+          const locColor = isCorr ? "text-amber-300 font-semibold" : "text-white";
+          const statusBadge = r.syncStatus === "pending"
+            ? '<span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">Pendente</span>'
+            : '<span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">OK</span>';
+          return `
+        <tr class="hover:bg-slate-800/40 transition">
+          <td class="py-2.5 px-3 font-bold text-emerald-300">${r.nf || "-"}</td>
+          <td class="py-2.5 px-3 ${locColor}">${r.rua || "-"}</td>
+          <td class="py-2.5 px-3 font-semibold text-cyan-300">${r.posicao || "-"}</td>
           <td class="py-2.5 px-3 text-slate-300">${r.observacao || "-"}</td>
-          <td class="py-2.5 px-3 text-xs">${r.syncStatus === "synced" ? '<span class="text-emerald-400">Enviado</span>' : r.syncStatus === "pending" ? '<span class="text-amber-400">Pendente</span>' : '<span class="text-slate-400">Local</span>'}</td>
-          <td class="py-2.5 px-3 text-right space-x-2">
-            <button type="button" data-move="${r.id}" class="text-indigo-400 hover:text-indigo-300 text-xs font-semibold">Mover</button>
-            <button type="button" data-del="${r.id}" class="text-rose-400 hover:text-rose-300 text-xs font-semibold">Excluir</button>
+          <td class="py-2.5 px-3">${statusBadge}</td>
+          <td class="py-2.5 px-3 text-right space-x-1.5 whitespace-nowrap">
+            <button type="button" onclick="openMoveModal('${r.id}')" class="px-2.5 py-1 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 text-xs font-semibold transition">Mover</button>
+            <button type="button" onclick="deleteRecord('${r.id}')" class="px-2.5 py-1 rounded-lg bg-red-600/20 hover:bg-red-600/40 text-red-300 text-xs font-semibold transition">Baixa</button>
           </td>
-        </tr>`
-        )
+        </tr>`;
+        })
         .join("");
-
-      tbody.querySelectorAll("[data-move]").forEach((btn) => {
-        btn.addEventListener("click", () => moveRecord(btn.getAttribute("data-move")));
-      });
-
-      tbody.querySelectorAll("[data-del]").forEach((btn) => {
-        btn.addEventListener("click", () => removeRecord(btn.getAttribute("data-del")));
-      });
-    }
-
-    async function moveRecord(id) {
-      const target = records.find((r) => r.id === id);
-      if (!target) return;
-      const lista = streets.map((s, idx) => `${idx + 1} - ${s}`).join("\n");
-      const escolha = prompt(`Mover NF ${target.nf} (atual: ${target.rua}${target.posicao ? " - " + target.posicao : ""}) para qual rua?\nDigite o número (1 a 9) ou o nome:\n\n${lista}`);
-      if (!escolha) return;
-      const num = Number(escolha.trim());
-      let novaRua = null;
-      if (!isNaN(num) && num >= 1 && num <= streets.length) {
-        novaRua = streets[num - 1];
-      } else {
-        novaRua = streets.find((s) => s.toLowerCase() === escolha.trim().toLowerCase());
-      }
-      if (!novaRua) {
-        alert("Rua inválida.");
-        return;
-      }
-
-      const posEscolha = prompt(`Qual posição em ${novaRua}? (A a Z)`, target.posicao || "A");
-      if (!posEscolha) return;
-      const novaPosicao = posEscolha.trim().toUpperCase();
-      if (!POSITIONS.includes(novaPosicao)) {
-        alert("Posição inválida. Digite uma letra de A a Z.");
-        return;
-      }
-
-      target.rua = novaRua;
-      target.posicao = novaPosicao;
-      target.syncStatus = await sendToSheets({
-        action: "move",
-        nf: target.nf,
-        rua: target.rua,
-        posicao: target.posicao,
-        observacao: target.observacao
-      });
-      saveState();
-      renderAll();
-    }
-
-    async function removeRecord(id) {
-      const target = records.find((r) => r.id === id);
-      records = records.filter((r) => r.id !== id);
-      saveState();
-      renderAll();
-      if (target && sheetsUrl) {
-        await sendToSheets({ action: "delete", nf: target.nf });
-      }
     }
 
     function renderAll() {
+      renderKpis();
+      renderMap();
+      renderTable();
+    }
+
+    async function sendToSheets(payload) {
+      const cleanUrl = (sheetsUrl || "").trim();
+      if (!isValidExecUrl(cleanUrl)) {
+        return { ok: false, reason: "no_url" };
+      }
       try {
-        renderStreets();
-        renderHistory();
-        updateSyncStatus();
+        const res = await fetch(cleanUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        return data && data.ok ? { ok: true, data } : { ok: false, reason: (data && data.error) || "Erro no Apps Script" };
       } catch (err) {
-        el("selectedStreetLabel").value = `${selectedStreet} - Posição ${selectedPosition}`;
-        el("syncStatusText").textContent = "Aviso: falha ao renderizar histórico (" + err.message + ")";
+        return { ok: false, reason: err.message };
       }
     }
 
-    el("previewCanvas").addEventListener("click", (e) => {
-      readCroppedRegionAt(e.clientX, e.clientY);
-    });
+    async function syncStockFromSheets(silent = false) {
+      if (!silent) el("syncStatusText").textContent = "Sincronizando estoque...";
+      el("btnSyncStock").disabled = true;
 
-    el("btnSaveAddress").addEventListener("click", async () => {
-      const nf = el("nfInput").value.trim();
-      const observacao = el("obsInput").value.trim();
-      if (!nf) {
-        alert("Informe ou leia o número da NF antes de salvar.");
-        el("nfInput").focus();
-        return;
-      }
-
-      const ruaDestino = selectedStreet;
-      const posicaoDestino = selectedPosition;
-      const status = await sendToSheets({ nf, rua: ruaDestino, posicao: posicaoDestino, observacao });
-      const newRec = {
-        id: String(Date.now()) + "_" + Math.random().toString(36).slice(2, 6),
-        nf,
-        rua: ruaDestino,
-        posicao: posicaoDestino,
-        observacao,
-        syncStatus: status,
-        createdAt: new Date().toISOString()
-      };
-      records.unshift(newRec);
-      saveState();
-      el("nfInput").value = "";
-      el("obsInput").value = "";
-      renderAll();
-      showAddressConfirmation(nf, ruaDestino, posicaoDestino, status);
-    });
-
-    el("btnRotate90").addEventListener("click", () => {
-      currentRotationDeg = (currentRotationDeg + 90) % 360;
-      if (lastImageSource) processCurrentImage();
-    });
-
-    el("btnToggleBoldFilter").addEventListener("click", () => {
-      boldFilterActive = !boldFilterActive;
-      const btn = el("btnToggleBoldFilter");
-      if (boldFilterActive) {
-        btn.textContent = "Filtro Negrito: ATIVO";
-        btn.className = "px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
-      } else {
-        btn.textContent = "Filtro Negrito: LIVRE";
-        btn.className = "px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700";
-      }
-      if (lastOcrWords.length) renderCandidates(lastOcrWords);
-    });
-
-    document.querySelectorAll(".obs-chip").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        const val = chip.getAttribute("data-obs");
-        const cur = el("obsInput").value.trim();
-        el("obsInput").value = cur ? `${cur}, ${val}` : val;
-      });
-    });
-
-    el("cameraCaptureInput").addEventListener("change", (e) => {
-      if (e.target.files && e.target.files[0]) loadFile(e.target.files[0]);
-    });
-
-    el("galleryInput").addEventListener("change", (e) => {
-      if (e.target.files && e.target.files[0]) loadFile(e.target.files[0]);
-    });
-
-    el("btnOpenSheets").addEventListener("click", () => {
-      el("sheetsUrlInput").value = sheetsUrl;
-      el("sheetsPanel").classList.toggle("hidden");
-    });
-
-    el("btnCloseSheets").addEventListener("click", () => el("sheetsPanel").classList.add("hidden"));
-
-    el("btnSaveSheetsUrl").addEventListener("click", () => {
-      sheetsUrl = el("sheetsUrlInput").value.trim();
-      localStorage.setItem(STORAGE_KEYS.SHEETS_URL, sheetsUrl);
-      if (!sheetsUrl) {
-        el("sheetsDiagnosticText").textContent = "URL removida. Salvando apenas localmente.";
-      } else if (!isValidExecUrl(sheetsUrl)) {
-        el("sheetsDiagnosticText").textContent = "Atenção: a URL salva não termina com /exec. Verifique a implantação como App da Web.";
-      } else {
-        el("sheetsDiagnosticText").textContent = "URL /exec salva com sucesso. Clique em 'Testar Conexão' para validar.";
-      }
-      updateSyncStatus();
-    });
-
-    el("btnTestSheets").addEventListener("click", async () => {
-      const candidateUrl = (el("sheetsUrlInput").value || sheetsUrl || "").trim();
-      if (!isValidExecUrl(candidateUrl)) {
-        el("sheetsDiagnosticText").textContent = "Cole primeiro uma URL válida terminada em /exec.";
-        return;
-      }
-      el("sheetsDiagnosticText").textContent = "Testando conexão com o Apps Script...";
       try {
-        const res = await fetch(candidateUrl, { method: "GET" });
-        const text = await res.text();
-        el("sheetsDiagnosticText").textContent = `Resposta do Apps Script (${res.status}): ${text.slice(0, 140)}`;
-      } catch (err) {
-        el("sheetsDiagnosticText").textContent = `Falha ao conectar (${err.message}). Confira se o acesso está como 'Qualquer pessoa' e se você autorizou o script.`;
-      }
-    });
+        const csvUrl = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${SHEET_GID}&t=${Date.now()}`;
+        const res = await fetch(csvUrl, { method: "GET" });
+        if (!res.ok) throw new Error("Falha ao ler CSV da planilha.");
 
-    el("btnRetryQueue").addEventListener("click", async () => {
-      for (const r of records) {
-        if (r.syncStatus === "pending") {
-          r.syncStatus = await sendToSheets({
-            nf: r.nf,
-            rua: r.rua,
-            posicao: r.posicao || "",
-            observacao: r.observacao
+        const csvText = await res.text();
+        const lines = csvText.split(/\r?\n/).filter((l) => l.trim() !== "");
+
+        const sheetItems = [];
+        for (let i = 3; i < lines.length; i++) {
+          const cols = parseCsvLine(lines[i]);
+          const nf = String(cols[0] || "").trim();
+          const ruaRaw = String(cols[1] || "").trim();
+          const observacao = String(cols[2] || "").trim();
+          const posicao = String(cols[3] || "").trim().toUpperCase();
+
+          if (!nf && !ruaRaw && !observacao && !posicao) continue;
+
+          sheetItems.push({
+            id: `sheet_${i + 1}_${nf}`,
+            nf,
+            rua: normalizeLocationLabel(ruaRaw),
+            observacao,
+            posicao,
+            syncStatus: "synced"
           });
         }
-      }
-      saveState();
-      renderAll();
-    });
 
-    el("btnResetStreets").addEventListener("click", () => {
-      if (confirm("Restaurar as 9 ruas padrão (Rua 01 a Rua 09)?")) {
-        streets = [...DEFAULT_STREETS];
-        selectedStreet = streets[0];
-        selectedPosition = POSITIONS[0];
+        const pendingLocal = records.filter((r) => r && r.syncStatus === "pending");
+        records = [...pendingLocal, ...sheetItems];
         saveState();
         renderAll();
+        el("syncStatusText").textContent = `Estoque atualizado (${sheetItems.length} na planilha).`;
+      } catch (err) {
+        el("syncStatusText").textContent = `Cache local ativo (${err.message}).`;
+      } finally {
+        el("btnSyncStock").disabled = false;
+      }
+    }
+
+    el("entryForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const nf = el("nfInput").value.trim();
+      const rua = el("locationInput").value;
+      const posicao = el("positionInput").value.trim().toUpperCase();
+      const observacao = el("obsInput").value.trim();
+
+      if (!nf || !rua || !posicao) return;
+
+      const newRec = {
+        id: `local_${Date.now()}`,
+        nf,
+        rua,
+        posicao,
+        observacao,
+        syncStatus: "pending"
+      };
+
+      records.unshift(newRec);
+      saveState();
+      renderAll();
+
+      el("nfInput").value = "";
+      el("obsInput").value = "";
+      el("nfInput").focus();
+
+      const resp = await sendToSheets({
+        action: "create",
+        nf,
+        rua: formatLocationForSheets(rua),
+        observacao,
+        posicao
+      });
+
+      if (resp.ok) {
+        newRec.syncStatus = "synced";
+        saveState();
+        renderAll();
+        el("syncStatusText").textContent = `NF ${nf} salva em ${rua} (${posicao}).`;
+      } else {
+        el("syncStatusText").textContent =
+          resp.reason === "no_url"
+            ? `NF ${nf} salva localmente (configure a URL /exec em Google Sheets).`
+            : `NF ${nf} pendente de envio (${resp.reason}).`;
       }
     });
 
+    window.openMoveModal = function (id) {
+      const rec = records.find((r) => r.id === id);
+      if (!rec) return;
+      moveTargetId = id;
+      el("moveModalNf").textContent = rec.nf;
+      el("moveLocationInput").value = rec.rua;
+      el("movePositionInput").value = rec.posicao || "A";
+      el("moveObsInput").value = rec.observacao || "";
+      el("moveModal").classList.remove("hidden");
+    };
+
+    function closeMoveModal() {
+      moveTargetId = null;
+      el("moveModal").classList.add("hidden");
+    }
+
+    el("btnCloseMoveModal").addEventListener("click", closeMoveModal);
+    el("btnCancelMove").addEventListener("click", closeMoveModal);
+
+    el("btnConfirmMove").addEventListener("click", async () => {
+      const rec = records.find((r) => r.id === moveTargetId);
+      if (!rec) return closeMoveModal();
+
+      const novaRua = el("moveLocationInput").value;
+      const novaPos = el("movePositionInput").value.trim().toUpperCase();
+      const novaObs = el("moveObsInput").value.trim();
+
+      rec.rua = novaRua;
+      rec.posicao = novaPos;
+      rec.observacao = novaObs;
+      rec.syncStatus = "pending";
+      saveState();
+      renderAll();
+      closeMoveModal();
+
+      const resp = await sendToSheets({
+        action: "move",
+        nf: rec.nf,
+        rua: formatLocationForSheets(novaRua),
+        observacao: novaObs,
+        posicao: novaPos
+      });
+
+      if (resp.ok) {
+        rec.syncStatus = "synced";
+        saveState();
+        renderAll();
+        el("syncStatusText").textContent = `NF ${rec.nf} movida para ${novaRua} (${novaPos}).`;
+      } else {
+        el("syncStatusText").textContent = `Movimentação da NF ${rec.nf} salva localmente (pendente).`;
+      }
+    });
+
+    window.deleteRecord = async function (id) {
+      const rec = records.find((r) => r.id === id);
+      if (!rec) return;
+      if (!confirm(`Dar baixa / remover a NF ${rec.nf} de ${rec.rua} (${rec.posicao})?`)) return;
+
+      records = records.filter((r) => r.id !== id);
+      saveState();
+      renderAll();
+
+      const resp = await sendToSheets({ action: "delete", nf: rec.nf });
+      el("syncStatusText").textContent = resp.ok
+        ? `Baixa da NF ${rec.nf} concluída no Sheets.`
+        : `NF ${rec.nf} removida localmente.`;
+    };
+
+    el("btnSyncStock").addEventListener("click", () => syncStockFromSheets(false));
+
     el("btnExportCsv").addEventListener("click", () => {
-      const lines = ["NF,RUA,OBSERVACAO,POSICAO"];
-      records.forEach((r) => {
-        const ruaNum = extractStreetNumber(r.rua);
+      const rowsToExport = getFilteredRecords();
+      if (!rowsToExport.length) {
+        alert("Não há dados para exportar com o filtro atual.");
+        return;
+      }
+      const lines = ["NF,RUA_CORREDOR,OBSERVACAO,POSICAO"];
+      rowsToExport.forEach((r) => {
+        const locVal = formatLocationForSheets(r.rua);
         const esc = (v) => `"${String(v || "").replace(/"/g, '""')}"`;
-        lines.push(`${esc(r.nf)},${esc(ruaNum)},${esc(r.observacao)},${esc(r.posicao || "")}`);
+        lines.push(`${esc(r.nf)},${esc(locVal)},${esc(r.observacao)},${esc(r.posicao || "")}`);
       });
       const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "enderecamento_devolucao_9ruas.csv";
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.download = `estoque_devolucao_${dateStr}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     });
 
-    el("searchHistoryInput").addEventListener("input", renderHistory);
+    el("btnToggleConfig").addEventListener("click", () => {
+      el("sheetsUrlInput").value = sheetsUrl;
+      el("configFeedback").textContent = "";
+      el("configPanel").classList.toggle("hidden");
+    });
+
+    el("btnCloseConfig").addEventListener("click", () => el("configPanel").classList.add("hidden"));
+
+    el("btnSaveUrl").addEventListener("click", () => {
+      const val = el("sheetsUrlInput").value.trim();
+      if (!isValidExecUrl(val)) {
+        el("configFeedback").textContent = "Informe uma URL válida terminada em /exec.";
+        return;
+      }
+      sheetsUrl = val;
+      localStorage.setItem(STORAGE_KEYS.SHEETS_URL, sheetsUrl);
+      el("configFeedback").textContent = "URL salva e ativada com sucesso!";
+      syncStockFromSheets(false);
+    });
+
+    el("btnTestUrl").addEventListener("click", async () => {
+      const val = el("sheetsUrlInput").value.trim();
+      if (!isValidExecUrl(val)) {
+        el("configFeedback").textContent = "Informe uma URL válida terminada em /exec.";
+        return;
+      }
+      el("configFeedback").textContent = "Testando conexão...";
+      try {
+        const res = await fetch(`${val}${val.includes("?") ? "&" : "?"}t=${Date.now()}`);
+        const data = await res.json();
+        el("configFeedback").textContent = data && data.ok
+          ? `Conectado! Status: ${data.status || "ativo"} | Aba: ${data.sheet || "ativa"}`
+          : `Resposta inesperada: ${JSON.stringify(data)}`;
+      } catch (err) {
+        el("configFeedback").textContent = `Erro ao testar: ${err.message}`;
+      }
+    });
+
+    el("searchInput").addEventListener("input", renderTable);
+
+    el("locationFilter").addEventListener("change", (e) => {
+      selectedLocationFilter = e.target.value;
+      renderAll();
+    });
+
+    el("positionFilter").addEventListener("change", (e) => {
+      selectedPositionFilter = e.target.value;
+      renderAll();
+    });
+
+    el("btnClearFilters").addEventListener("click", () => {
+      selectedLocationFilter = "";
+      selectedPositionFilter = "";
+      el("searchInput").value = "";
+      el("locationFilter").value = "";
+      el("positionFilter").value = "";
+      renderAll();
+    });
+
+    populateLocationSelect(el("locationInput"), false);
+    populateLocationSelect(el("moveLocationInput"), false);
+    populateLocationSelect(el("locationFilter"), true);
+    populatePositionSelect(el("positionInput"), false);
+    populatePositionSelect(el("movePositionInput"), false);
+    populatePositionSelect(el("positionFilter"), true);
 
     renderAll();
+    syncStockFromSheets(true);
   </script>
 </body>
 </html>
