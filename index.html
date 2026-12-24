@@ -94,6 +94,19 @@
         </div>
 
         <div id="ocrStatus" class="text-xs text-slate-400">Aguardando imagem da etiqueta...</div>
+        <!-- Barra de progresso / gravação -->
+        <div id="progressContainer" class="hidden space-y-1.5 bg-slate-950 border border-slate-800 rounded-xl p-3">
+          <div class="flex items-center justify-between text-xs font-semibold">
+            <span id="progressLabel" class="text-emerald-300 flex items-center gap-2">
+              <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+              <span>Processando...</span>
+            </span>
+            <span id="progressPercent" class="text-slate-300 font-mono">0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="progressBarFill" class="h-full bg-gradient-to-r from-emerald-500 to-indigo-500 transition-all duration-300 ease-out" style="width: 0%;"></div>
+          </div>
+        </div>
 
         <div>
           <span class="text-xs font-semibold text-slate-400 block mb-1.5">Números detectados (toque para escolher):</span>
@@ -261,6 +274,40 @@
     let confirmBannerTimer = null;
 
     const el = (id) => document.getElementById(id);
+
+    let progressHideTimer = null;
+    function setProgress(percent, label, mode = "ocr") {
+      const container = el("progressContainer");
+      const bar = el("progressBarFill");
+      const lbl = el("progressLabel");
+      const pct = el("progressPercent");
+      if (!container || !bar || !lbl || !pct) return;
+
+      if (progressHideTimer) {
+        clearTimeout(progressHideTimer);
+        progressHideTimer = null;
+      }
+
+      const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+      container.classList.remove("hidden");
+      bar.style.width = clamped + "%";
+      pct.textContent = clamped + "%";
+
+      if (mode === "save") {
+        bar.className = "h-full bg-gradient-to-r from-indigo-500 to-emerald-400 transition-all duration-300 ease-out";
+        lbl.innerHTML = `<span class="inline-block w-2 h-2 rounded-full bg-indigo-400 animate-ping"></span><span>${label}</span>`;
+      } else if (mode === "done") {
+        bar.className = "h-full bg-emerald-500 transition-all duration-300 ease-out";
+        lbl.innerHTML = `<span class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span><span>${label}</span>`;
+        progressHideTimer = setTimeout(() => {
+          container.classList.add("hidden");
+        }, 2500);
+      } else {
+        bar.className = "h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-200 ease-out";
+        lbl.innerHTML = `<span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span><span>${label}</span>`;
+      }
+    }
+
 
     function showAddressConfirmation(nf, rua, posicao, syncStatus) {
       const banner = el("addressConfirmBanner");
@@ -438,10 +485,18 @@
       el("ocrStatus").textContent = "Lendo número no ponto tocado...";
 
       try {
-        const worker = await Tesseract.createWorker("por");
+        setProgress(15, "Iniciando OCR do recorte...", "ocr");
+        const worker = await Tesseract.createWorker("por", 1, {
+          logger: (m) => {
+            if (m && typeof m.progress === "number") {
+              setProgress(15 + m.progress * 75, "Lendo número no ponto tocado...", "ocr");
+            }
+          }
+        });
         await worker.setParameters({ tessedit_char_whitelist: "0123456789" });
         const { data } = await worker.recognize(cropCanvas);
         await worker.terminate();
+        setProgress(100, "Leitura concluída", "done");
 
         const rawText = (data.text || "").trim();
         const tokens = rawText
@@ -472,9 +527,17 @@
       el("ocrStatus").textContent = `Lendo etiqueta (${currentRotationDeg}°) ou toque direto no número da NF...`;
 
       try {
-        const worker = await Tesseract.createWorker("por");
+        setProgress(15, "Iniciando OCR da etiqueta...", "ocr");
+        const worker = await Tesseract.createWorker("por", 1, {
+          logger: (m) => {
+            if (m && typeof m.progress === "number") {
+              setProgress(15 + m.progress * 75, "Reconhecendo dígitos da NF...", "ocr");
+            }
+          }
+        });
         const { data } = await worker.recognize(lastRotatedCanvas);
         await worker.terminate();
+        setProgress(95, "Filtrando candidatos...", "ocr");
 
         const rCtx = lastRotatedCanvas.getContext("2d");
         const fullText = data.text || "";
@@ -837,7 +900,9 @@
 
       const ruaDestino = selectedStreet;
       const posicaoDestino = selectedPosition;
+      setProgress(25, sheetsUrl ? "Enviando para Google Sheets..." : "Gravando localmente...", "save");
       const status = await sendToSheets({ nf, rua: ruaDestino, posicao: posicaoDestino, observacao });
+      setProgress(75, "Salvando endereço e histórico...", "save");
       const newRec = {
         id: String(Date.now()) + "_" + Math.random().toString(36).slice(2, 6),
         nf,
@@ -852,6 +917,7 @@
       el("nfInput").value = "";
       el("obsInput").value = "";
       renderAll();
+      setProgress(100, status === "synced" ? "Gravado e enviado ao Sheets!" : "Gravado localmente!", "done");
       showAddressConfirmation(nf, ruaDestino, posicaoDestino, status);
     });
 
@@ -926,8 +992,13 @@
     });
 
     el("btnRetryQueue").addEventListener("click", async () => {
+      const pending = records.filter((r) => r.syncStatus === "pending");
+      const total = Math.max(1, pending.length);
+      let done = 0;
       for (const r of records) {
         if (r.syncStatus === "pending") {
+          done++;
+          setProgress((done / total) * 90, `Reenviando pendentes (${done}/${total})...`, "save");
           r.syncStatus = await sendToSheets({
             nf: r.nf,
             rua: r.rua,
@@ -938,6 +1009,7 @@
       }
       saveState();
       renderAll();
+      setProgress(100, "Pendentes reenviados!", "done");
     });
 
     el("btnResetStreets").addEventListener("click", () => {
