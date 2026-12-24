@@ -32,28 +32,8 @@
         <button id="btnExportCsv" type="button" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition">
           Exportar CSV
         </button>
-        <button id="btnToggleConfig" type="button" class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold border border-slate-700 transition">
-          Configurar URL
-        </button>
       </div>
     </header>
-
-    <!-- Painel de Configuração (Opcional) -->
-    <section id="configPanel" class="hidden bg-slate-900 border border-cyan-500/40 rounded-2xl p-5 space-y-3">
-      <div class="flex items-center justify-between">
-        <div>
-          <h2 class="text-base font-bold text-white">URL do Apps Script (/exec)</h2>
-          <p class="text-xs text-slate-400">Dica: para compartilhar o link já conectado sem que ninguém precise colar nada, preencha <code>DEFAULT_SHEETS_URL</code> direto no código HTML.</p>
-        </div>
-        <button id="btnCloseConfig" type="button" class="text-slate-400 hover:text-white text-sm px-2 py-1">Fechar ✕</button>
-      </div>
-      <div class="flex flex-col sm:flex-row gap-2.5">
-        <input id="sheetsUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-cyan-500" />
-        <button id="btnSaveUrl" type="button" class="px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-semibold transition">
-          Salvar &amp; Carregar
-        </button>
-      </div>
-    </section>
 
     <!-- Status / KPIs -->
     <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -72,7 +52,7 @@
       <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
         <div class="text-xs font-semibold text-slate-400 uppercase">Última Atualização</div>
         <div id="kpiUpdated" class="text-sm font-semibold text-slate-200 mt-2">Aguardando...</div>
-        <div id="syncStatusText" class="text-xs text-slate-400 mt-1">Conectando...</div>
+        <div id="syncStatusText" class="text-xs text-slate-400 mt-1">Conectando à planilha...</div>
       </div>
     </section>
 
@@ -123,18 +103,14 @@
   </div>
 
   <script>
-    // =========================================================================
-    // COLE AQUI A URL /exec DA SUA IMPLANTAÇÃO DO APPS SCRIPT:
-    // Assim, qualquer pessoa que abrir o link já verá todo o estoque na hora.
-    // =========================================================================
-    const DEFAULT_SHEETS_URL = "https://script.google.com/macros/s/AKfycbxfeWIiUiecGFvjRbqVLSo8JkQSNUGl7eR8X40QO_ojq6nqMmPPYvMg1R5CCL6eBa39/exec";
+    const SHEET_ID = "1P2kFDCIXGXmaxkXRQnolL2SLzIe8wzFgYoJ9z46gNoQ";
+    const SHEET_GID = "0"; // 1ª aba. Se os dados estiverem em outra aba, troque pelo gid da URL.
 
     const DEFAULT_STREETS = Array.from({ length: 9 }, (_, i) => `Rua ${String(i + 1).padStart(2, "0")}`);
     const POSITIONS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
     const STORAGE_KEYS = {
-      CACHE: "consulta_estoque_cache_v1",
-      UPDATED_AT: "consulta_estoque_updated_at_v1",
-      SHEETS_URL: "consulta_estoque_sheets_url_v1"
+      CACHE: "consulta_estoque_cache_v2",
+      UPDATED_AT: "consulta_estoque_updated_at_v2"
     };
 
     function safeJsonParse(key, fallback) {
@@ -147,7 +123,6 @@
       }
     }
 
-    let sheetsUrl = String(localStorage.getItem(STORAGE_KEYS.SHEETS_URL) || DEFAULT_SHEETS_URL).trim();
     let records = safeJsonParse(STORAGE_KEYS.CACHE, []);
     if (!Array.isArray(records)) records = [];
     let lastUpdatedAt = localStorage.getItem(STORAGE_KEYS.UPDATED_AT) || "";
@@ -166,8 +141,29 @@
       return match ? `Rua ${String(Number(match[0])).padStart(2, "0")}` : String(val || "").trim();
     }
 
-    function isValidExecUrl(url) {
-      return /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec(?:\?.*)?$/i.test((url || "").trim());
+    function parseCsvLine(line) {
+      const result = [];
+      let current = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+        const next = line[i + 1];
+        if (char === '"') {
+          if (inQuotes && next === '"') {
+            current += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (char === "," && !inQuotes) {
+          result.push(current.trim());
+          current = "";
+        } else {
+          current += char;
+        }
+      }
+      result.push(current.trim());
+      return result;
     }
 
     function populateFilterSelects() {
@@ -289,33 +285,40 @@
       renderTable();
     }
 
-    async function syncStock(manual = false) {
-      const cleanUrl = (sheetsUrl || "").trim();
-      if (!isValidExecUrl(cleanUrl)) {
-        el("syncStatusText").textContent = "Configure a URL /exec para carregar o estoque.";
-        if (manual) el("configPanel").classList.remove("hidden");
-        return;
-      }
-
+    async function syncStock() {
       el("syncStatusText").textContent = "Atualizando da planilha...";
       el("btnRefreshStock").disabled = true;
 
       try {
-        const sep = cleanUrl.includes("?") ? "&" : "?";
-        const res = await fetch(`${cleanUrl}${sep}action=list&t=${Date.now()}`, { method: "GET" });
-        const data = await res.json();
-
-        if (!data || !data.ok || !Array.isArray(data.items)) {
-          throw new Error(data && data.error ? data.error : "O script não retornou a lista 'items'.");
+        const csvUrl = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${SHEET_GID}&t=${Date.now()}`;
+        const res = await fetch(csvUrl, { method: "GET" });
+        if (!res.ok) {
+          throw new Error("Verifique se a planilha está como 'Qualquer pessoa com o link (Leitor)'.");
         }
 
-        records = data.items.map((it) => ({
-          nf: String(it.nf || "").trim(),
-          rua: normalizeStreetLabel(it.rua),
-          posicao: String(it.posicao || "").trim().toUpperCase(),
-          observacao: String(it.observacao || "").trim()
-        }));
+        const csvText = await res.text();
+        const lines = csvText.split(/\r?\n/).filter((l) => l.trim() !== "");
 
+        const parsed = [];
+        // Começa na linha 4 (índice 3), pulando o cabeçalho da linha 3
+        for (let i = 3; i < lines.length; i++) {
+          const cols = parseCsvLine(lines[i]);
+          const nf = String(cols[0] || "").trim();
+          const ruaRaw = String(cols[1] || "").trim();
+          const observacao = String(cols[2] || "").trim();
+          const posicao = String(cols[3] || "").trim().toUpperCase();
+
+          if (!nf && !ruaRaw && !observacao && !posicao) continue;
+
+          parsed.push({
+            nf,
+            rua: normalizeStreetLabel(ruaRaw),
+            observacao,
+            posicao
+          });
+        }
+
+        records = parsed;
         lastUpdatedAt = new Date().toLocaleString("pt-BR");
         try {
           localStorage.setItem(STORAGE_KEYS.CACHE, JSON.stringify(records));
@@ -333,7 +336,7 @@
       }
     }
 
-    el("btnRefreshStock").addEventListener("click", () => syncStock(true));
+    el("btnRefreshStock").addEventListener("click", syncStock);
 
     el("btnExportCsv").addEventListener("click", () => {
       const rowsToExport = getFilteredRecords();
@@ -355,25 +358,6 @@
       a.download = `estoque_devolucao_${dateStr}.csv`;
       a.click();
       URL.revokeObjectURL(url);
-    });
-
-    el("btnToggleConfig").addEventListener("click", () => {
-      el("sheetsUrlInput").value = sheetsUrl;
-      el("configPanel").classList.toggle("hidden");
-    });
-
-    el("btnCloseConfig").addEventListener("click", () => el("configPanel").classList.add("hidden"));
-
-    el("btnSaveUrl").addEventListener("click", () => {
-      const val = el("sheetsUrlInput").value.trim();
-      if (!isValidExecUrl(val)) {
-        alert("Informe uma URL válida terminada em /exec.");
-        return;
-      }
-      sheetsUrl = val;
-      localStorage.setItem(STORAGE_KEYS.SHEETS_URL, sheetsUrl);
-      el("configPanel").classList.add("hidden");
-      syncStock(true);
     });
 
     el("searchInput").addEventListener("input", renderTable);
@@ -399,7 +383,7 @@
 
     populateFilterSelects();
     renderAll();
-    syncStock(false);
+    syncStock();
   </script>
 </body>
 </html>
